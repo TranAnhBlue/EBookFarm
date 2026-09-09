@@ -1,5 +1,5 @@
 const express = require('express');
-const { createJournal, getJournals, getJournalByQr, getJournalById, updateJournal } = require('../controllers/journalController');
+const { createJournal, getJournals, getJournalByQr, getJournalById, updateJournal, deleteJournal } = require('../controllers/journalController');
 const { protect } = require('../middlewares/authMiddleware');
 const { trackJournalChanges, trackJournalCreation, checkEditPermission } = require('../middlewares/journalHistoryMiddleware');
 
@@ -13,6 +13,7 @@ router.route('/qr/:qrCode').get(getJournalByQr);
 
 router.route('/:id')
   .get(protect, getJournalById)
-  .put(protect, checkEditPermission, trackJournalChanges, updateJournal);
+  .put(protect, checkEditPermission, trackJournalChanges, updateJournal)
+  .delete(protect, deleteJournal);
 
 module.exports = router;

@@ -7,6 +7,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import JournalHistoryModal from '../../components/JournalHistoryModal';
 import JournalExportPrintModal from '../../components/JournalExportPrintModal';
+import JournalQrModal from './components/JournalQrModal';
+import JournalImportModal from './components/JournalImportModal';
 import { useAuthStore } from '../../store/authStore';
 
 const { Title, Text } = Typography;
@@ -1089,124 +1091,11 @@ const JournalList = () => {
         </Form>
       </Drawer>
 
-      <Modal
-        title={
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center">
-              <QrcodeOutlined className="text-green-600 text-xl" />
-            </div>
-            <div>
-              <div className="text-lg font-bold">Mã QR Truy xuất nguồn gốc</div>
-              <Text className="text-xs text-gray-500 font-normal">Dành cho người tiêu dùng quét và tra cứu</Text>
-            </div>
-          </div>
-        }
-        open={qrModalVisible}
-        footer={null}
-        onCancel={() => setQrModalVisible(false)}
-        centered
-        width={600}
-        className="rounded-2xl overflow-hidden"
-      >
-        <div className="p-6">
-          {/* QR Code Display */}
-          <div className="flex flex-col justify-center items-center mb-6">
-            <div id="qr-code-container" className="bg-white p-8 rounded-3xl shadow-xl mb-4 border-4 border-green-100">
-              <QRCode
-                value={currentQr}
-                size={280}
-                bordered={false}
-                color="#15803d"
-                bgColor="#ffffff"
-                errorLevel="H"
-              />
-            </div>
-            <Text className="text-gray-400 text-xs mb-2 uppercase font-bold tracking-widest">📱 Quét mã để xem hồ sơ công khai</Text>
-            <Text className="text-gray-600 text-sm text-center max-w-md">
-              Người tiêu dùng có thể quét mã QR này bằng camera điện thoại để xem đầy đủ thông tin truy xuất nguồn gốc sản phẩm
-            </Text>
-          </div>
-
-          {/* Download Buttons */}
-          <div className="bg-gradient-to-br from-green-50 to-blue-50 p-6 rounded-2xl mb-6">
-            <Text strong className="block mb-4 text-gray-800">📥 Tải QR Code để in tem nhãn:</Text>
-            <Row gutter={[12, 12]}>
-              <Col span={12}>
-                <Button
-                  block
-                  size="large"
-                  icon={<DownloadOutlined />}
-                  className="h-12 rounded-xl border-2 border-green-500 text-green-600 hover:bg-green-50 font-semibold"
-                  onClick={() => {
-                    const canvas = document.querySelector('#qr-code-container canvas');
-                    if (canvas) {
-                      const url = canvas.toDataURL('image/png');
-                      const link = document.createElement('a');
-                      link.download = `QR-${currentQr.split('/').pop()}.png`;
-                      link.href = url;
-                      link.click();
-                      message.success('Đã tải QR Code (PNG)!');
-                    }
-                  }}
-                >
-                  Tải PNG (In tem)
-                </Button>
-              </Col>
-              <Col span={12}>
-                <Button
-                  block
-                  size="large"
-                  icon={<EyeOutlined />}
-                  className="h-12 rounded-xl border-2 border-green-500 text-green-600 hover:bg-green-50 font-semibold"
-                  style={{ textDecoration: 'none' }}
-                  onClick={() => {
-                    if (currentQr) {
-                      window.open(currentQr, '_blank');
-                    } else {
-                      message.warning('Đang chuẩn bị link truy xuất...');
-                    }
-                  }}
-                >
-                  Xem trang truy xuất
-                </Button>
-              </Col>
-            </Row>
-          </div>
-
-          {/* Instructions */}
-          <div className="bg-gray-50 p-5 rounded-2xl">
-            <Text strong className="block mb-3 text-gray-800">💡 Hướng dẫn sử dụng:</Text>
-            <div className="space-y-2 text-sm text-gray-600">
-              <div className="flex items-start gap-2">
-                <span className="text-green-600 font-bold">1.</span>
-                <span>Click "Tải PNG" để tải QR code về máy tính</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="text-green-600 font-bold">2.</span>
-                <span>In QR code ra giấy decal/tem nhãn (kích thước khuyến nghị: 3x3cm đến 5x5cm)</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="text-green-600 font-bold">3.</span>
-                <span>Dán tem QR lên bao bì sản phẩm hoặc thùng carton</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="text-green-600 font-bold">4.</span>
-                <span>Người tiêu dùng quét QR bằng camera điện thoại để xem nguồn gốc</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Link Display */}
-          <div className="mt-4 p-4 bg-white border border-gray-200 rounded-xl">
-            <Text className="text-xs text-gray-400 block mb-1">Link truy xuất:</Text>
-            <Text className="text-xs text-gray-600 break-all font-mono">
-              <a href={currentQr} target="_blank" rel="noreferrer" className="text-green-600 hover:underline">
-                {currentQr}
-              </a>
-            </Text>
-          </div>
-        </div>
-      </Modal>
+      <JournalQrModal
+        visible={qrModalVisible}
+        onClose={() => setQrModalVisible(false)}
+        currentQr={currentQr}
+      />
 
       {/* Journal View Modal (Trace Mode) */}
       <Modal
@@ -1339,128 +1228,17 @@ const JournalList = () => {
       </Modal>
 
       {/* Import Modal */}
-      <Modal
-        title={
-          <div className="flex items-center gap-2">
-            <FileExcelOutlined className="text-green-600 text-xl" />
-            <span className="text-lg font-bold">Import nhật ký từ Excel</span>
-          </div>
-        }
-        open={importModalVisible}
-        onCancel={() => {
-          setImportModalVisible(false);
-          setSelectedFile(null);
-          setImportSchemaId(null);
-        }}
-        onOk={handleImport}
-        okText="Import"
-        cancelText="Hủy"
-        width={600}
-        okButtonProps={{
-          className: 'bg-green-600 hover:bg-green-700',
-          disabled: !selectedFile || !importSchemaId
-        }}
-      >
-        <div className="space-y-6 py-4">
-          {/* Step 1: Select Schema */}
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-full bg-green-100 text-green-600 flex items-center justify-center font-bold">1</div>
-              <Text strong className="text-base">Chọn loại sổ nhật ký</Text>
-            </div>
-            <Select
-              style={{ width: '100%' }}
-              placeholder="Chọn loại sổ"
-              className="h-10"
-              onChange={(value) => setImportSchemaId(value)}
-              value={importSchemaId}
-              showSearch
-              optionFilterProp="filterText"
-              optionLabelProp="label"
-            >
-              {schemas?.map((s) => {
-                const updated = isSchemaUpdated(s.name);
-                return (
-                  <Select.Option value={s._id} key={s._id} label={s.name} filterText={s.name}>
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-medium text-gray-700">{s.name}</span>
-                      {updated && (
-                        <Tag color="success" className="m-0 text-[10px] font-extrabold rounded-full border-0 bg-green-50 text-green-600 px-2 flex items-center gap-1 scale-90 shadow-sm">
-                          <span>✨ Mới / Chuẩn</span>
-                        </Tag>
-                      )}
-                    </div>
-                  </Select.Option>
-                );
-              })}
-            </Select>
-          </div>
-
-          {/* Step 2: Download Template */}
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-full bg-green-100 text-green-600 flex items-center justify-center font-bold">2</div>
-              <Text strong className="text-base">Tải mẫu Excel</Text>
-            </div>
-            <Button
-              icon={<DownloadOutlined />}
-              onClick={() => importSchemaId && handleDownloadTemplate(importSchemaId)}
-              disabled={!importSchemaId}
-              className="w-full h-10 border-dashed border-2 border-green-300 text-green-600 hover:bg-green-50"
-            >
-              Tải mẫu import cho loại sổ đã chọn
-            </Button>
-            <Text className="text-xs text-gray-400 mt-2 block">
-              Tải mẫu Excel, điền dữ liệu vào các ô tương ứng, sau đó upload lại
-            </Text>
-          </div>
-
-          {/* Step 3: Upload File */}
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-full bg-green-100 text-green-600 flex items-center justify-center font-bold">3</div>
-              <Text strong className="text-base">Upload file đã điền</Text>
-            </div>
-            <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-green-400 transition-colors">
-              <input
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                onChange={(e) => setSelectedFile(e.target.files[0])}
-                className="hidden"
-                id="file-upload"
-              />
-              <label htmlFor="file-upload" className="cursor-pointer">
-                <UploadOutlined className="text-4xl text-gray-300 mb-2" />
-                <div className="text-gray-600">
-                  {selectedFile ? (
-                    <div className="flex items-center justify-center gap-2">
-                      <FileExcelOutlined className="text-green-600" />
-                      <Text strong className="text-green-600">{selectedFile.name}</Text>
-                    </div>
-                  ) : (
-                    <>
-                      <Text className="block">Nhấn để chọn file Excel</Text>
-                      <Text className="text-xs text-gray-400">Hỗ trợ: .xlsx, .xls, .csv (tối đa 10MB)</Text>
-                    </>
-                  )}
-                </div>
-              </label>
-            </div>
-          </div>
-
-          {/* Instructions */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <Text strong className="text-blue-800 block mb-2">📌 Lưu ý:</Text>
-            <ul className="text-sm text-blue-700 space-y-1 list-disc pl-5">
-              <li>Không thay đổi tên các sheet trong file mẫu</li>
-              <li>Không thay đổi tên các trường trong cột "Trường"</li>
-              <li>Chỉ nhập dữ liệu vào cột "Giá trị"</li>
-              <li>Định dạng ngày: DD/MM/YYYY hoặc YYYY-MM-DD</li>
-              <li>Định dạng boolean: "Có" hoặc "Không"</li>
-            </ul>
-          </div>
-        </div>
-      </Modal>
+      <JournalImportModal
+        visible={importModalVisible}
+        onClose={() => setImportModalVisible(false)}
+        schemas={schemas}
+        importSchemaId={importSchemaId}
+        setImportSchemaId={setImportSchemaId}
+        selectedFile={selectedFile}
+        setSelectedFile={setSelectedFile}
+        onImport={handleImport}
+        onDownloadTemplate={handleDownloadTemplate}
+      />
 
       {/* History Modal */}
       <JournalHistoryModal

@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Form, Input, Button, Card, Row, Col, Typography,
   Table, Modal, Upload, message, Popconfirm, Tag, Tooltip,
-  Space, Empty, Pagination
+  Space, Empty, Pagination, Spin
 } from 'antd';
 import {
   ArrowLeftOutlined, DeleteOutlined, EditOutlined, PlusOutlined,
@@ -12,9 +12,10 @@ import {
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
 import { useAuthStore } from '../../store/authStore';
+import api from '../../services/api';
 
 // Data configs & Subcomponents
-import { FOUR_TABLES_CONFIG, INITIAL_BOOKS } from '../../data/journalConfigs';
+import { FOUR_TABLES_CONFIG, getInitialBooksForType } from '../../data/journalConfigs';
 import JournalBookCard from './components/JournalBookCard';
 import JournalLotInfoCard from './components/JournalLotInfoCard';
 import JournalRecordModal from './components/JournalRecordModal';
@@ -35,7 +36,14 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
   const [infoForm] = Form.useForm();
 
   const tabsConfig = FOUR_TABLES_CONFIG;
-  const storageKey = `ebookfarm_books_v2_${journalType}`;
+  const storageKey = `ebookfarm_books_v4_${journalType}`;
+
+  const categoryParam = useMemo(() => {
+    const t = (journalType || '').toLowerCase();
+    if (t.includes('chan-nuoi') || t.includes('channuoi')) return 'channuoi';
+    if (t.includes('thuy-san') || t.includes('thuysan')) return 'thuysan';
+    return 'trongtrot';
+  }, [journalType]);
 
   // State: List of Journal Books
   const [books, setBooks] = useState(() => {
@@ -43,8 +51,11 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
     if (saved) {
       try { return JSON.parse(saved); } catch (e) { }
     }
-    return INITIAL_BOOKS;
+    return getInitialBooksForType(journalType);
   });
+
+  const [loading, setLoading] = useState(false);
+  const [schemas, setSchemas] = useState([]);
 
   // State: Selected Journal Book ID
   const [selectedBookId, setSelectedBookId] = useState(null);
@@ -62,9 +73,76 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
   const [mapUploadVisible, setMapUploadVisible] = useState(false);
   const [mapFileList, setMapFileList] = useState([]);
 
+  // ── 1. Fetch from Database / Backend API ──────────────────────────────────
+  const fetchBackendJournals = useCallback(async () => {
+    setLoading(true);
+    try {
+      // 1. Fetch schemas for category
+      const schemaRes = await api.get(`/schemas?category=${categoryParam}`).catch(() => null);
+      const fetchedSchemas = schemaRes?.data?.data || [];
+      setSchemas(fetchedSchemas);
+
+      // 2. Fetch journals for category
+      const res = await api.get(`/journals?category=${categoryParam}`).catch(() => null);
+      const rawJournals = res?.data?.data || [];
+
+      if (rawJournals.length > 0) {
+        const mapped = rawJournals.map(j => ({
+          id: String(j._id),
+          backendId: String(j._id),
+          schemaId: j.schemaId?._id || j.schemaId,
+          maNongHo: j.entries?.thong_tin_chung?.maNongHo || j.userId?.farmCode || 'BANHANG',
+          hoTen: j.entries?.thong_tin_chung?.hoTen || j.userId?.fullname || j.userId?.username || 'Nông hộ',
+          loaiSo: j.entries?.thong_tin_chung?.loaiSo || j.schemaId?.name || (categoryParam === 'channuoi' ? 'Bò thịt' : categoryParam === 'thuysan' ? 'Tôm thẻ chân trắng' : 'Sầu riêng'),
+          dienTich: j.entries?.thong_tin_chung?.dienTich || j.userId?.farmArea || '1.5 ha',
+          ngayBatDau: j.entries?.thong_tin_chung?.ngayBatDau || dayjs(j.createdAt).format('DD/MM/YYYY'),
+          matDo: j.entries?.thong_tin_chung?.matDo || '100',
+          tongTuiPhoi: j.entries?.thong_tin_chung?.tongTuiPhoi || '100',
+          ngayBatDauDatTui: j.entries?.thong_tin_chung?.ngayBatDauDatTui || '1',
+          diaChi: j.entries?.thong_tin_chung?.diaChi || j.userId?.address || 'Thạch Hòa',
+          diaChiSanXuat: j.entries?.thong_tin_chung?.diaChiSanXuat || j.userId?.address || 'Thạch Hòa',
+          loSanXuat: j.entries?.thong_tin_chung?.loSanXuat || 'Lô 01',
+          tenCoSo: j.entries?.thong_tin_chung?.tenCoSo || j.userId?.organization || 'Cơ sở sản xuất VietGAP',
+          maSoThua: j.entries?.thong_tin_chung?.maSoThua || '01',
+          soDoVuon: j.entries?.soDoVuon || j.images?.[0]?.url || null,
+          tablesData: j.entries?.tablesData || { bieu_1: [], bieu_2: [], bieu_3: [], bieu_4: [] },
+          status: j.status || 'Draft',
+          qrCode: j.qrCode
+        }));
+        setBooks(mapped);
+        localStorage.setItem(storageKey, JSON.stringify(mapped));
+      } else {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) {
+          try {
+            setBooks(JSON.parse(saved));
+          } catch (e) {
+            setBooks(getInitialBooksForType(journalType));
+          }
+        } else {
+          const initial = getInitialBooksForType(journalType);
+          setBooks(initial);
+          localStorage.setItem(storageKey, JSON.stringify(initial));
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching backend journals:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [categoryParam, journalType, storageKey]);
+
+  // Sync books when journalType changes
+  useEffect(() => {
+    setSelectedBookId(null);
+    fetchBackendJournals();
+  }, [fetchBackendJournals]);
+
   // Auto-save books to localStorage
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(books));
+    if (books && books.length > 0) {
+      localStorage.setItem(storageKey, JSON.stringify(books));
+    }
   }, [books, storageKey]);
 
   const selectedBook = books.find(b => b.id === selectedBookId);
@@ -74,24 +152,52 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
   const handleCreateBook = async () => {
     try {
       const values = await createBookForm.validateFields();
-      const newBook = {
-        id: 'book-' + Date.now(),
+      const matchedSchema = schemas.find(s => s.name?.toLowerCase().includes((values.loaiSo || '').toLowerCase())) || schemas[0];
+      
+      const newBookInfo = {
         maNongHo: values.maNongHo || user?.farmCode || 'BANHANG',
         hoTen: values.hoTen || user?.fullname || user?.username || 'Trần Đức Anh Test',
-        loaiSo: values.loaiSo || 'Sầu riêng',
-        dienTich: values.dienTich || 'Test',
-        matDo: values.matDo || '10',
-        tongTuiPhoi: values.tongTuiPhoi || '10',
-        ngayBatDauDatTui: values.ngayBatDauDatTui || '2',
-        ngayBatDau: values.ngayBatDau ? dayjs(values.ngayBatDau).format('DD/MM/YYYY HH:mm') : dayjs().format('DD/MM/YYYY HH:mm'),
-        diaChi: values.diaChi || 'Thach Hoa',
-        diaChiSanXuat: values.diaChiSanXuat || values.diaChi || '',
-        loSanXuat: values.loSanXuat || 'Test',
-        tenCoSo: values.tenCoSo || 'Cơ sở sản xuất',
-        maSoThua: values.maSoThua || 'Test01',
-        soDoVuon: null,
-        tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+        loaiSo: values.loaiSo || (categoryParam === 'channuoi' ? 'Bò thịt' : categoryParam === 'thuysan' ? 'Tôm thẻ chân trắng' : 'Sầu riêng'),
+        dienTich: values.dienTich || '1 ha',
+        matDo: values.matDo || '100',
+        tongTuiPhoi: values.tongTuiPhoi || '100',
+        ngayBatDauDatTui: values.ngayBatDauDatTui || '1',
+        ngayBatDau: values.ngayBatDau ? dayjs(values.ngayBatDau).format('DD/MM/YYYY') : dayjs().format('DD/MM/YYYY'),
+        diaChi: values.diaChi || 'Thạch Hòa',
+        diaChiSanXuat: values.diaChiSanXuat || values.diaChi || 'Thạch Hòa',
+        loSanXuat: values.loSanXuat || 'Lô 01',
+        tenCoSo: values.tenCoSo || 'Cơ sở sản xuất VietGAP',
+        maSoThua: values.maSoThua || '01',
       };
+
+      const payload = {
+        schemaId: matchedSchema?._id || '660000000000000000000001',
+        status: 'Draft',
+        entries: {
+          thong_tin_chung: newBookInfo,
+          tablesData: { bieu_1: [], bieu_2: [], bieu_3: [], bieu_4: [] }
+        }
+      };
+
+      let createdId = 'book-' + Date.now();
+      try {
+        const res = await api.post('/journals', payload);
+        if (res?.data?.data?._id) {
+          createdId = String(res.data.data._id);
+        }
+      } catch (apiErr) {
+        console.warn('Backend journal creation fallback:', apiErr);
+      }
+
+      const newBook = {
+        id: createdId,
+        backendId: createdId,
+        schemaId: payload.schemaId,
+        ...newBookInfo,
+        soDoVuon: null,
+        tablesData: payload.entries.tablesData
+      };
+
       setBooks(prev => [newBook, ...prev]);
       setCreateModalVisible(false);
       createBookForm.resetFields();
@@ -104,16 +210,40 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
   const handleSaveBookInfo = async () => {
     try {
       const values = await infoForm.validateFields();
-      setBooks(prev => prev.map(b => b.id === selectedBookId ? { ...b, ...values } : b));
+      const updatedBook = books.find(b => b.id === selectedBookId);
+      if (!updatedBook) return;
+
+      const merged = { ...updatedBook, ...values };
+      setBooks(prev => prev.map(b => b.id === selectedBookId ? merged : b));
+
+      // Sync to database if backendId is valid
+      if (updatedBook.backendId && !updatedBook.backendId.startsWith('book-')) {
+        api.put(`/journals/${updatedBook.backendId}`, {
+          entries: {
+            thong_tin_chung: values,
+            tablesData: updatedBook.tablesData
+          }
+        }).catch(err => console.warn('Sync update info err:', err));
+      }
+
       setEditInfoVisible(false);
       message.success('Đã cập nhật thông tin lô sản xuất!');
     } catch (e) { }
   };
 
-  const handleDeleteBook = (bookId) => {
+  const handleDeleteBook = async (bookId) => {
+    const bookToDelete = books.find(b => b.id === bookId);
     setBooks(prev => prev.filter(b => b.id !== bookId));
     if (selectedBookId === bookId) setSelectedBookId(null);
+    if (bookToDelete?.backendId && !bookToDelete.backendId.startsWith('book-')) {
+      api.delete(`/journals/${bookToDelete.backendId}`).catch(err => console.warn('Backend delete err:', err));
+    }
     message.success('Đã xóa sổ nhật ký!');
+  };
+
+  const handleUpdateBookPhoto = (bookId, photoDataUrl) => {
+    setBooks(prev => prev.map(b => b.id === bookId ? { ...b, soDoVuon: photoDataUrl } : b));
+    message.success('Đã cập nhật ảnh sổ nhật ký!');
   };
 
   // ── Record Handlers ───────────────────────────────────────────────────────
@@ -160,8 +290,12 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
         }
       });
 
+      let updatedTablesData = null;
+      let targetBook = null;
+
       setBooks(prev => prev.map(b => {
         if (b.id !== selectedBookId) return b;
+        targetBook = b;
         const prevTabRows = b.tablesData?.[activeTabKey] || [];
         let newTabRows;
         if (editingRecord) {
@@ -169,16 +303,27 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
         } else {
           newTabRows = [...prevTabRows, { ...formatted, id: Date.now().toString() }];
         }
+        updatedTablesData = {
+          ...(b.tablesData || {}),
+          [activeTabKey]: newTabRows
+        };
         return {
           ...b,
-          tablesData: {
-            ...(b.tablesData || {}),
-            [activeTabKey]: newTabRows
-          }
+          tablesData: updatedTablesData
         };
       }));
 
-      message.success(editingRecord ? 'Đã cập nhật bản ghi!' : 'Đã ghi nhật ký thành công!');
+      // Sync to database
+      if (targetBook?.backendId && !targetBook.backendId.startsWith('book-') && updatedTablesData) {
+        api.put(`/journals/${targetBook.backendId}`, {
+          entries: {
+            thong_tin_chung: targetBook,
+            tablesData: updatedTablesData
+          }
+        }).catch(err => console.warn('Sync save record err:', err));
+      }
+
+      message.success('Đã ghi nhật ký thành công!');
       setRecordModalVisible(false);
     } catch (e) {
       message.error('Vui lòng điền đầy đủ các thông tin bắt buộc (*)');
@@ -331,13 +476,12 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
                 >
                   Tạo sổ nhật ký mới
                 </Button>
-                <Tooltip title="Làm mới danh sách">
+                <Tooltip title="Lấy dữ liệu mới nhất từ Database">
                   <Button
-                    icon={<ReloadOutlined />}
+                    icon={<ReloadOutlined spin={loading} />}
                     onClick={() => {
-                      const saved = localStorage.getItem(storageKey);
-                      if (saved) setBooks(JSON.parse(saved));
-                      message.success('Đã làm mới danh sách sổ!');
+                      fetchBackendJournals();
+                      message.success('Đã làm mới dữ liệu từ Database!');
                     }}
                     className="rounded-xl h-11 w-11 p-0 text-slate-500 hover:text-emerald-600 hover:border-emerald-400"
                   />
@@ -357,6 +501,7 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
                         book={book}
                         onSelect={(id) => setSelectedBookId(id)}
                         onDelete={handleDeleteBook}
+                        onUpdatePhoto={handleUpdateBookPhoto}
                       />
                     </Col>
                   ))}
@@ -625,6 +770,15 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
       </div>
 
       {/* ── Modals ───────────────────────────────────────────────────────── */}
+      <JournalCreateModal
+        visible={createModalVisible}
+        onCancel={() => setCreateModalVisible(false)}
+        onCreate={handleCreateBook}
+        form={createBookForm}
+        schemas={schemas}
+        cropOptions={config?.cropOptions || []}
+      />
+
       <JournalRecordModal
         visible={recordModalVisible}
         onCancel={() => setRecordModalVisible(false)}

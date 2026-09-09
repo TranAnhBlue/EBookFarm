@@ -95,30 +95,127 @@ export const CROP_ICONS = {
   'Thủy sản': (
     <svg viewBox="0 0 120 100" className="w-24 h-24 drop-shadow-sm select-none" fill="none" xmlns="http://www.w3.org/2000/svg">
       <ellipse cx="60" cy="90" rx="38" ry="5" fill="#cbd5e1" opacity="0.6" />
-      {/* Fish body */}
       <path d="M24 54C40 34 76 34 94 54C76 74 40 74 24 54Z" fill="#38bdf8" stroke="#0369a1" strokeWidth="2" />
-      {/* Tail */}
       <path d="M26 54L10 38V70L26 54Z" fill="#0284c7" stroke="#0369a1" strokeWidth="1.5" />
-      {/* Fin */}
       <path d="M58 40C66 32 74 34 78 38" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" />
       <path d="M54 58C62 66 70 64 74 60" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" />
-      {/* Eye */}
       <circle cx="82" cy="50" r="3.5" fill="#0f172a" />
       <circle cx="83" cy="49" r="1" fill="#ffffff" />
-      {/* Gills */}
       <path d="M72 46C70 50 70 58 72 62" stroke="#0369a1" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  ),
+  'Heo': (
+    <svg viewBox="0 0 120 100" className="w-24 h-24 drop-shadow-sm select-none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="60" cy="90" rx="38" ry="5" fill="#cbd5e1" opacity="0.6" />
+      <ellipse cx="60" cy="56" rx="30" ry="22" fill="#fda4af" stroke="#fb7185" strokeWidth="2" />
+      <ellipse cx="60" cy="68" rx="18" ry="10" fill="#fecdd3" stroke="#fb7185" strokeWidth="1.5" />
+      <ellipse cx="54" cy="68" rx="2.5" ry="3" fill="#be123c" />
+      <ellipse cx="66" cy="68" rx="2.5" ry="3" fill="#be123c" />
+      <circle cx="46" cy="50" r="4" fill="#1e293b" />
+      <circle cx="74" cy="50" r="4" fill="#1e293b" />
+      <circle cx="47" cy="49" r="1.5" fill="#fff" />
+      <circle cx="75" cy="49" r="1.5" fill="#fff" />
+      <path d="M36 44C30 32 22 34 22 42C22 48 32 50 36 44Z" fill="#fda4af" stroke="#fb7185" strokeWidth="1.5" />
+      <path d="M84 44C90 32 98 34 98 42C98 48 88 50 84 44Z" fill="#fda4af" stroke="#fb7185" strokeWidth="1.5" />
+    </svg>
+  ),
+  'Bò': (
+    <svg viewBox="0 0 120 100" className="w-24 h-24 drop-shadow-sm select-none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="60" cy="92" rx="40" ry="5" fill="#cbd5e1" opacity="0.6" />
+      <ellipse cx="60" cy="64" rx="34" ry="20" fill="#d4a96a" stroke="#92400e" strokeWidth="2" />
+      <ellipse cx="60" cy="42" rx="22" ry="18" fill="#d4a96a" stroke="#92400e" strokeWidth="2" />
+      <ellipse cx="60" cy="54" rx="12" ry="7" fill="#c08050" stroke="#92400e" strokeWidth="1.5" />
+      <ellipse cx="55" cy="54" rx="2" ry="2.5" fill="#78350f" />
+      <ellipse cx="65" cy="54" rx="2" ry="2.5" fill="#78350f" />
+      <circle cx="48" cy="40" r="3.5" fill="#1e293b" />
+      <circle cx="72" cy="40" r="3.5" fill="#1e293b" />
+      <circle cx="49" cy="39" r="1.2" fill="#fff" />
+      <circle cx="73" cy="39" r="1.2" fill="#fff" />
+      <path d="M44 28C36 20 28 22 30 30" stroke="#78350f" strokeWidth="3" strokeLinecap="round" />
+      <path d="M76 28C84 20 92 22 90 30" stroke="#78350f" strokeWidth="3" strokeLinecap="round" />
+      <ellipse cx="48" cy="64" rx="8" ry="6" fill="#92400e" opacity="0.4" />
+      <ellipse cx="74" cy="70" rx="10" ry="6" fill="#92400e" opacity="0.4" />
+    </svg>
+  ),
+  'Gà': (
+    <svg viewBox="0 0 120 100" className="w-24 h-24 drop-shadow-sm select-none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="60" cy="92" rx="38" ry="5" fill="#cbd5e1" opacity="0.6" />
+      <ellipse cx="56" cy="66" rx="28" ry="22" fill="#fef3c7" stroke="#d97706" strokeWidth="2" />
+      <path d="M40 60C30 50 26 66 38 74" fill="#fde68a" stroke="#d97706" strokeWidth="1.5" />
+      <circle cx="80" cy="40" r="16" fill="#fef3c7" stroke="#d97706" strokeWidth="2" />
+      <path d="M76 26C74 18 80 16 82 22C84 14 90 16 88 24" fill="#ef4444" stroke="#dc2626" strokeWidth="1" />
+      <path d="M76 50C74 58 78 62 80 58" fill="#ef4444" stroke="#dc2626" strokeWidth="1" />
+      <path d="M94 42L102 38L94 46Z" fill="#f59e0b" stroke="#d97706" strokeWidth="1" />
+      <circle cx="84" cy="38" r="3.5" fill="#1e293b" />
+      <circle cx="85" cy="37" r="1.2" fill="#fff" />
+      <path d="M30 60C18 48 14 54 22 60C14 56 12 66 24 66" fill="#fcd34d" stroke="#d97706" strokeWidth="1.5" />
+    </svg>
+  ),
+  'Tôm': (
+    <svg viewBox="0 0 120 100" className="w-24 h-24 drop-shadow-sm select-none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="60" cy="90" rx="38" ry="5" fill="#cbd5e1" opacity="0.6" />
+      <path d="M30 60C36 44 52 34 70 36C86 38 96 50 94 64C90 78 72 84 54 80C38 76 26 72 30 60Z" fill="#f87171" stroke="#dc2626" strokeWidth="2" />
+      <path d="M36 56C48 48 64 46 76 52" stroke="#fca5a5" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M34 64C46 58 62 56 76 60" stroke="#fca5a5" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M36 72C48 68 62 66 76 70" stroke="#fca5a5" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M26 68C18 62 14 72 22 76L26 68Z" fill="#ef4444" stroke="#dc2626" strokeWidth="1" />
+      <path d="M28 76C20 74 18 84 26 84L28 76Z" fill="#ef4444" stroke="#dc2626" strokeWidth="1" />
+      <path d="M88 42L108 22" stroke="#dc2626" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M92 44L116 30" stroke="#dc2626" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="92" cy="46" r="4" fill="#1e293b" />
+      <circle cx="93" cy="45" r="1.5" fill="#fff" />
+    </svg>
+  ),
+  'Cá': (
+    <svg viewBox="0 0 120 100" className="w-24 h-24 drop-shadow-sm select-none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="60" cy="90" rx="38" ry="5" fill="#cbd5e1" opacity="0.6" />
+      <path d="M24 54C40 30 80 30 98 54C80 78 40 78 24 54Z" fill="#22d3ee" stroke="#0891b2" strokeWidth="2" />
+      <path d="M26 54L8 36V72L26 54Z" fill="#0891b2" stroke="#0369a1" strokeWidth="1.5" />
+      <path d="M54 36C62 24 74 26 78 34" fill="#67e8f9" stroke="#0891b2" strokeWidth="1.5" />
+      <path d="M50 46C58 42 66 44 72 48" stroke="#0891b2" strokeWidth="1" opacity="0.6" />
+      <path d="M42 54C52 50 62 52 68 56" stroke="#0891b2" strokeWidth="1" opacity="0.6" />
+      <path d="M46 62C56 60 64 60 70 64" stroke="#0891b2" strokeWidth="1" opacity="0.6" />
+      <circle cx="84" cy="50" r="4" fill="#0f172a" />
+      <circle cx="85" cy="49" r="1.5" fill="#ffffff" />
+      <path d="M96 54C100 54 104 52" stroke="#0369a1" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M74 44C72 50 72 58 74 64" stroke="#0891b2" strokeWidth="2" strokeLinecap="round" />
     </svg>
   ),
 };
 
+
 export const getCropIcon = (loaiSo) => {
-  if (!loaiSo) return CROP_ICONS['Sầu riêng'];
-  for (const key of Object.keys(CROP_ICONS)) {
-    if (loaiSo.toLowerCase().includes(key.toLowerCase())) {
-      return CROP_ICONS[key];
-    }
-  }
-  return CROP_ICONS['Sầu riêng'];
+  if (!loaiSo) return CROP_ICONS['Rau củ quả'];
+  const name = loaiSo.toLowerCase();
+
+  // Trồng trọt – cây ăn trái & cây công nghiệp
+  if (name.includes('sầu riêng') || name.includes('sau rieng')) return CROP_ICONS['Sầu riêng'];
+  if (name.includes('cà phê') || name.includes('ca phe') || name.includes('coffee')) return CROP_ICONS['Cà phê'];
+  if (name.includes('lúa') || name.includes('lua') || name.includes('rice') || name.includes('thóc')) return CROP_ICONS['Lúa'];
+
+  // Chăn nuôi – heo / lợn
+  if (name.includes('heo') || name.includes('lợn') || name.includes('lon') || name.includes('pig')) return CROP_ICONS['Heo'];
+  // Chăn nuôi – bò / trâu
+  if (name.includes('bò') || name.includes(' bo') || name.includes('trâu') || name.includes('cattle') || name.includes('cow')) return CROP_ICONS['Bò'];
+  // Chăn nuôi – gia cầm
+  if (name.includes('gà') || name.includes('vịt') || name.includes('gia cầm') || name.includes('chicken') || name.includes('poultry')) return CROP_ICONS['Gà'];
+  // Chăn nuôi chung (dê, cừu, thỏ, ong...)
+  if (name.includes('dê') || name.includes('cừu') || name.includes('thỏ') || name.includes('ong') || name.includes('chăn nuôi') || name.includes('gia súc') || name.includes('vật nuôi')) return CROP_ICONS['Chăn nuôi'];
+
+  // Thủy sản – tôm
+  if (name.includes('tôm') || name.includes('tom') || name.includes('shrimp')) return CROP_ICONS['Tôm'];
+  // Thủy sản – cá (các loài)
+  if (name.includes('cá') || name.includes('fish') || name.includes('ba sa') || name.includes('rô phi') || name.includes('lóc') || name.includes('chép') || name.includes('tra ')) return CROP_ICONS['Cá'];
+  // Thủy sản – giáp xác / nhuyễn thể
+  if (name.includes('cua') || name.includes('nghêu') || name.includes('sò') || name.includes('ốc') || name.includes('hàu') || name.includes('mực')) return CROP_ICONS['Thủy sản'];
+  // Thủy sản chung
+  if (name.includes('thủy sản') || name.includes('thuy san') || name.includes('ao nuôi') || name.includes('nuôi trồng')) return CROP_ICONS['Thủy sản'];
+
+  // Rau củ quả
+  if (name.includes('rau') || name.includes('củ') || name.includes('cà chua') || name.includes('dưa') || name.includes('bắp') || name.includes('ngô')) return CROP_ICONS['Rau củ quả'];
+
+  // Fallback mặc định
+  return CROP_ICONS['Rau củ quả'];
 };
 
 // Exact 4 Tables Configuration for VietGAP / Organic Electronic Journals
@@ -210,42 +307,133 @@ export const FOUR_TABLES_CONFIG = [
   },
 ];
 
-// Initial mock data
-export const INITIAL_BOOKS = [
-  {
-    id: 'book-1',
-    maNongHo: 'test',
-    hoTen: 'test',
-    loaiSo: 'Sầu riêng',
-    dienTich: 'Test',
-    ngayBatDau: '30/07/2026 11:16',
-    matDo: '10',
-    tongTuiPhoi: '10',
-    ngayBatDauDatTui: '2',
-    diaChi: 'tes',
-    diaChiSanXuat: 'tes',
-    loSanXuat: 'Test',
-    tenCoSo: 'Cơ sở Test',
-    maSoThua: 'Test01',
-    soDoVuon: null,
-    tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
-  },
-  {
-    id: 'book-2',
-    maNongHo: 'BANHANG',
-    hoTen: 'Trần Đức Anh Test',
-    loaiSo: 'Cà phê',
-    dienTich: 'Test',
-    ngayBatDau: '24/08/2026 11:25',
-    matDo: '10',
-    tongTuiPhoi: '10',
-    ngayBatDauDatTui: '2',
-    diaChi: 'Thach Hoa',
-    diaChiSanXuat: 'Thạch Hòa',
-    loSanXuat: 'Test',
-    tenCoSo: 'HTX Nông Nghiệp Thạch Hòa',
-    maSoThua: 'Test02',
-    soDoVuon: null,
-    tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+// Dynamic initial mock data tailored per journal type
+export const getInitialBooksForType = (journalType = '') => {
+  const typeLower = (journalType || '').toLowerCase();
+
+  // 1. CHĂN NUÔI
+  if (typeLower.includes('chan-nuoi') || typeLower.includes('channuoi')) {
+    return [
+      {
+        id: 'book-cn-1',
+        maNongHo: 'HTX-CN01',
+        hoTen: 'Nguyễn Văn Nuôi',
+        loaiSo: 'Bò thịt',
+        dienTich: '2.5 ha',
+        ngayBatDau: '15/08/2026',
+        matDo: '50 con/chuồng',
+        tongTuiPhoi: '100',
+        ngayBatDauDatTui: '1',
+        diaChi: 'Khu chăn nuôi Thạch Hòa',
+        diaChiSanXuat: 'Khu chăn nuôi Thạch Hòa',
+        loSanXuat: 'Chuồng 01',
+        tenCoSo: 'Trại Bò thịt VietGAP',
+        maSoThua: 'CN-01',
+        soDoVuon: null,
+        tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+      },
+      {
+        id: 'book-cn-2',
+        maNongHo: 'HTX-CN02',
+        hoTen: 'Trần Thị Trang',
+        loaiSo: 'Gà thịt',
+        dienTich: '1.0 ha',
+        ngayBatDau: '20/08/2026',
+        matDo: '1000 con/chuồng',
+        tongTuiPhoi: '50',
+        ngayBatDauDatTui: '1',
+        diaChi: 'Xã Thạch Hòa',
+        diaChiSanXuat: 'Xã Thạch Hòa',
+        loSanXuat: 'Chuồng 02',
+        tenCoSo: 'Trại Gà đồi VietGAP',
+        maSoThua: 'CN-02',
+        soDoVuon: null,
+        tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+      }
+    ];
   }
-];
+
+  // 2. THỦY SẢN
+  if (typeLower.includes('thuy-san') || typeLower.includes('thuysan')) {
+    return [
+      {
+        id: 'book-ts-1',
+        maNongHo: 'HTX-TS01',
+        hoTen: 'Lê Văn Thủy',
+        loaiSo: 'Tôm thẻ chân trắng',
+        dienTich: '1.2 ha mặt nước',
+        ngayBatDau: '10/08/2026',
+        matDo: '80 con/m²',
+        tongTuiPhoi: '100',
+        ngayBatDauDatTui: '1',
+        diaChi: 'Khu nuôi trồng thủy sản',
+        diaChiSanXuat: 'Khu nuôi trồng thủy sản',
+        loSanXuat: 'Ao nuôi 01',
+        tenCoSo: 'Cơ sở Thủy sản VietGAP',
+        maSoThua: 'TS-01',
+        soDoVuon: null,
+        tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+      },
+      {
+        id: 'book-ts-2',
+        maNongHo: 'HTX-TS02',
+        hoTen: 'Phạm Minh Hải',
+        loaiSo: 'Cá tra / Cá ba sa',
+        dienTich: '2.0 ha mặt nước',
+        ngayBatDau: '18/08/2026',
+        matDo: '50 con/m²',
+        tongTuiPhoi: '80',
+        ngayBatDauDatTui: '1',
+        diaChi: 'Vùng nuôi cá Thạch Hòa',
+        diaChiSanXuat: 'Vùng nuôi cá Thạch Hòa',
+        loSanXuat: 'Ao nuôi 02',
+        tenCoSo: 'Trại Cá nước ngọt VietGAP',
+        maSoThua: 'TS-02',
+        soDoVuon: null,
+        tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+      }
+    ];
+  }
+
+  // 3. TRỒNG TRỌT (Mặc định)
+  return [
+    {
+      id: 'book-tt-1',
+      maNongHo: 'test',
+      hoTen: 'test',
+      loaiSo: 'Sầu riêng',
+      dienTich: '1.5 ha',
+      ngayBatDau: '30/07/2026',
+      matDo: '120 cây/ha',
+      tongTuiPhoi: '10',
+      ngayBatDauDatTui: '2',
+      diaChi: 'Thạch Hòa',
+      diaChiSanXuat: 'Thạch Hòa',
+      loSanXuat: 'Lô 01',
+      tenCoSo: 'Vườn Sầu riêng VietGAP',
+      maSoThua: 'Test01',
+      soDoVuon: null,
+      tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+    },
+    {
+      id: 'book-tt-2',
+      maNongHo: 'BANHANG',
+      hoTen: 'Trần Đức Anh Test',
+      loaiSo: 'Cà phê',
+      dienTich: '2.0 ha',
+      ngayBatDau: '24/08/2026',
+      matDo: '1000 cây/ha',
+      tongTuiPhoi: '10',
+      ngayBatDauDatTui: '2',
+      diaChi: 'Thạch Hòa',
+      diaChiSanXuat: 'Thạch Hòa',
+      loSanXuat: 'Lô 02',
+      tenCoSo: 'HTX Nông Nghiệp Thạch Hòa',
+      maSoThua: 'Test02',
+      soDoVuon: null,
+      tablesData: { bieu_1: [], bieu_2: [], bang_3: [], bang_4: [] }
+    }
+  ];
+};
+
+export const INITIAL_BOOKS = getInitialBooksForType('vietgap-trong-trot');

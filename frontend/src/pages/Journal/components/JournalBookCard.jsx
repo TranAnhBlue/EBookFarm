@@ -1,5 +1,5 @@
-import React from 'react';
-import { Card, Popconfirm, Button } from 'antd';
+import React, { useRef } from 'react';
+import { Card, Popconfirm, Button, Tooltip } from 'antd';
 import {
   DeleteOutlined,
   RightOutlined,
@@ -7,12 +7,25 @@ import {
   EnvironmentOutlined,
   PaperClipOutlined,
   BookOutlined,
-  TagOutlined
+  TagOutlined,
+  CameraOutlined
 } from '@ant-design/icons';
 import { getCropIcon } from '../../../data/journalConfigs';
 
-export default function JournalBookCard({ book, onSelect, onDelete }) {
+export default function JournalBookCard({ book, onSelect, onDelete, onUpdatePhoto }) {
   if (!book) return null;
+  const fileInputRef = useRef(null);
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (onUpdatePhoto) onUpdatePhoto(book.id, ev.target.result);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const headerTitle = `${book.maNongHo || 'Mã'} - ${book.hoTen || 'Họ tên'}`;
 
@@ -46,10 +59,37 @@ export default function JournalBookCard({ book, onSelect, onDelete }) {
 
         {/* Content: Left crop illustration, Right key-values */}
         <div className="flex items-center gap-5 py-2">
-          {/* Left illustration */}
-          <div className="w-28 h-28 shrink-0 flex items-center justify-center">
-            {getCropIcon(book.loaiSo)}
-          </div>
+          {/* Left illustration – click to upload custom photo */}
+          <Tooltip title="Bấm để thay ảnh minh họa" placement="right">
+            <div
+              className="w-28 h-28 shrink-0 flex items-center justify-center relative group cursor-pointer rounded-2xl overflow-hidden"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {/* Photo or default SVG */}
+              {book.soDoVuon && (book.soDoVuon.startsWith('data:image/') || book.soDoVuon.startsWith('http')) ? (
+                <img
+                  src={book.soDoVuon}
+                  alt="Ảnh sổ"
+                  className="w-full h-full object-cover rounded-2xl"
+                />
+              ) : (
+                getCropIcon(book.loaiSo)
+              )}
+              {/* Hover camera overlay */}
+              <div className="absolute inset-0 bg-black/40 rounded-2xl flex flex-col items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <CameraOutlined className="text-white text-2xl" />
+                <span className="text-white text-[10px] font-bold">Đổi ảnh</span>
+              </div>
+              {/* Hidden file input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handlePhotoUpload}
+              />
+            </div>
+          </Tooltip>
 
           {/* Right key-values */}
           <div className="flex-1 space-y-2 text-xs md:text-sm">

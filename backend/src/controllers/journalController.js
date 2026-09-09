@@ -410,4 +410,20 @@ const getJournalById = async (req, res) => {
   }
 };
 
-module.exports = { createJournal, getJournals, getJournalByQr, getJournalById, updateJournal };
+const deleteJournal = async (req, res) => {
+  try {
+    const journal = await FarmJournal.findById(req.params.id);
+    if (!journal) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy nhật ký' });
+    }
+    if (journal.userId.toString() !== req.user._id.toString() && !isAdminRole(req.user.role)) {
+      return res.status(403).json({ success: false, message: 'Không có quyền xóa nhật ký này' });
+    }
+    await FarmJournal.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Đã xóa nhật ký thành công' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = { createJournal, getJournals, getJournalByQr, getJournalById, updateJournal, deleteJournal };
