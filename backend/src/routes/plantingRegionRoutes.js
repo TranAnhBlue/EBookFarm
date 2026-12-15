@@ -2,6 +2,7 @@ const express = require('express');
 const {
   listPlantingRegions,
   getPlantingRegion,
+  getRegionWeather,
   savePlantingRegion,
   deletePlantingRegion,
   getInspectionDossier,
@@ -14,11 +15,14 @@ const router = express.Router();
 // ── Farmer-accessible: GET own parcel only ──────────────────────────────────
 router.get('/my-parcel', protect, async (req, res) => {
   try {
-    const code = req.user?.plantingRegionCode;
-    if (!code) {
+    const { _id, htxId, plantingRegionId, plantingRegionCode } = req.user;
+    if (!plantingRegionId && !plantingRegionCode) {
       return res.json({ success: true, data: null, message: 'Tài khoản chưa được gán vùng trồng.' });
     }
-    const region = await PlantingRegion.findOne({ code }).lean();
+
+    const association = plantingRegionId ? { _id: plantingRegionId } : { code: plantingRegionCode };
+    const scope = htxId ? { htxId } : { $or: [{ farmerIds: _id }, { createdBy: _id }] };
+    const region = await PlantingRegion.findOne({ ...association, ...scope }).lean();
     return res.json({ success: true, data: region || null });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -30,6 +34,7 @@ router.get('/', protect, listPlantingRegions);
 
 // ── HTX / Admin only for management ─────────────────────────────────────────
 router.post('/', protect, htxOrAdmin, savePlantingRegion);
+router.get('/:id/weather', protect, htxOrAdmin, getRegionWeather);
 router.get('/:id/dossier', protect, htxOrAdmin, getInspectionDossier);
 
 router.route('/:id')

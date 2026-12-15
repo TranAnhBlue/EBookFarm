@@ -46,6 +46,7 @@ const HtxIotDashboard = lazy(() => import('../pages/HTX/HtxIotDashboard'));
 export const renderHtxRoutes = () => (
   <>
     <Route path="farmers" element={<ProtectedRoute htxOnly canAccess={canAccessHtxFarmerManagement}><HtxFarmerMgmt /></ProtectedRoute>} />
+    <Route path="htx/farmers" element={<ProtectedRoute htxOnly canAccess={canAccessHtxFarmerManagement}><HtxFarmerMgmt /></ProtectedRoute>} />
     <Route path="inventory" element={<ProtectedRoute htxOnly canAccess={canViewInventory}><HtxInventoryMgmt /></ProtectedRoute>} />
 
     <Route path="htx/director" element={<ProtectedRoute htxOnly canAccess={isHtxDirector}><HtxDirectorConsole /></ProtectedRoute>} />

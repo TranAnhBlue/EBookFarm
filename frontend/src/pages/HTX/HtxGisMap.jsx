@@ -1,467 +1,134 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Card, Row, Col, Typography, Badge, Tag, Button, Space, Drawer, 
-  Table, Tooltip, Switch, Statistic, Select, Alert, Modal, message 
-} from 'antd';
-import { 
-  EnvironmentOutlined, EyeOutlined, FilterOutlined, 
-  ThunderboltOutlined, CheckCircleOutlined, WarningOutlined, 
-  SyncOutlined, FileTextOutlined, CloudDownloadOutlined, InfoCircleOutlined,
-  CompassOutlined, DashboardOutlined
-} from '@ant-design/icons';
-import axios from 'axios';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, List, Row, Select, Space, Statistic, Tag, Typography } from 'antd';
+import { SyncOutlined } from '@ant-design/icons';
+import api from '../../services/api';
+import L, { addRegionLayer, createMap, fitRegionLayers, getRegionBounds } from '../../lib/plantingRegionMap';
 
-const { Title, Text, Paragraph } = Typography;
+const STATUS = {
+  Active: { label: 'Hoạt động', color: 'green', stroke: '#15803d' },
+  Draft: { label: 'Bản nháp', color: 'blue', stroke: '#2563eb' },
+  Suspended: { label: 'Tạm dừng', color: 'orange', stroke: '#b45309' },
+  Archived: { label: 'Lưu trữ', color: 'default', stroke: '#64748b' },
+};
+
+function RegionStatus({ status }) {
+  return STATUS[status] ? <Tag color={STATUS[status].color}>{STATUS[status].label}</Tag> : null;
+}
 
 export default function HtxGisMap() {
+  const [regions, setRegions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [gisData, setGisData] = useState(null);
-  const [selectedParcel, setSelectedParcel] = useState(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeLayer, setActiveLayer] = useState('satellite'); // satellite, standard
-  const [showPestLayer, setShowPestLayer] = useState(true);
-  const [showIrrigationLayer, setShowIrrigationLayer] = useState(true);
-  const [showYieldLayer, setShowYieldLayer] = useState(true);
-  const [selectedVariety, setSelectedVariety] = useState('ALL');
+  const [error, setError] = useState('');
+  const [tileStatus, setTileStatus] = useState('loading');
+  const [selected, setSelected] = useState(null);
+  const [crop, setCrop] = useState(null);
+  const element = useRef(null);
+  const mapState = useRef(null);
 
-  const mapContainerRef = useRef(null);
-  const mapInstanceRef = useRef(null);
-  const layerGroupRef = useRef(null);
-
-  // Fetch GIS Data from Backend API
-  const fetchGisData = async () => {
+  const loadRegions = async (signal) => {
     setLoading(true);
+    setError('');
     try {
-      const res = await axios.get('/api/iot/gis-data');
-      if (res.data && res.data.data) {
-        setGisData(res.data.data);
-      }
-    } catch (err) {
-      console.error('Failed to load GIS data:', err);
-      message.error('Không thể kết nối máy chủ GIS, đang hiển thị dữ liệu bộ nhớ đệm HTX Tân Quan.');
+      const { data } = await api.get('/htx/planting-regions', { signal });
+      if (!data.success || !Array.isArray(data.data)) throw new Error();
+      setRegions(data.data);
+      setSelected(null);
+    } catch (requestError) {
+      if (!signal?.aborted) setError(requestError.response?.data?.message || 'Không tải được dữ liệu bản đồ vùng trồng.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchGisData();
+    const request = new AbortController();
+    loadRegions(request.signal);
+    const { map, destroy } = createMap(element.current, { onTileStatus: setTileStatus });
+    mapState.current = { map, layers: L.featureGroup().addTo(map), byId: new Map() };
+    return () => { request.abort(); destroy(); };
   }, []);
 
-  // Dynamically load Leaflet CSS & JS
+  const filtered = useMemo(() => regions.filter(region => !crop || region.cropName === crop), [regions, crop]);
+
   useEffect(() => {
-    // Inject Leaflet CSS if not existing
-    if (!document.getElementById('leaflet-css')) {
-      const link = document.createElement('link');
-      link.id = 'leaflet-css';
-      link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      document.head.appendChild(link);
+    const { map, layers, byId } = mapState.current;
+    layers.clearLayers();
+    byId.clear();
+    for (const region of filtered) {
+      const color = STATUS[region.status]?.stroke || '#64748b';
+      const layer = addRegionLayer(region, { color, fillOpacity: 0.25, weight: 2 });
+      if (!layer) continue;
+      const label = document.createElement('span');
+      label.textContent = `${region.code} · ${region.name}`;
+      layer.bindTooltip(label);
+      layer.on('click', () => setSelected(region));
+      layers.addLayer(layer);
+      byId.set(region._id, layer);
     }
+    fitRegionLayers(map, layers);
+  }, [filtered]);
 
-    // Inject Leaflet JS
-    const loadLeafletScript = () => {
-      if (window.L) {
-        initMap();
-        return;
-      }
-      const script = document.createElement('script');
-      script.id = 'leaflet-js';
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      script.onload = () => {
-        initMap();
-      };
-      document.body.appendChild(script);
-    };
-
-    loadLeafletScript();
-
-    return () => {
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
-    };
-  }, [loading, gisData]);
-
-  // Re-render map layers when layer states change
-  useEffect(() => {
-    if (mapInstanceRef.current && window.L && gisData) {
-      renderParcelsOnMap();
-    }
-  }, [activeLayer, showPestLayer, showIrrigationLayer, showYieldLayer, selectedVariety, gisData]);
-
-  const initMap = () => {
-    if (!mapContainerRef.current || mapInstanceRef.current || !window.L || !gisData) return;
-
-    const L = window.L;
-    const center = gisData.htxInfo.center;
-
-    // Create Leaflet Map Instance
-    const map = L.map(mapContainerRef.current, {
-      center: [center.lat, center.lng],
-      zoom: 15,
-      zoomControl: true
-    });
-
-    mapInstanceRef.current = map;
-    layerGroupRef.current = L.layerGroup().addTo(map);
-
-    renderParcelsOnMap();
+  const openRegion = (region) => {
+    setSelected(region);
+    const { map, byId } = mapState.current;
+    const layer = byId.get(region._id);
+    if (layer instanceof L.Polygon) map.fitBounds(layer.getBounds(), { padding: [30, 30], maxZoom: 17 });
+    else if (layer) map.flyTo(layer.getLatLng(), 17);
   };
 
-  const renderParcelsOnMap = () => {
-    const L = window.L;
-    const map = mapInstanceRef.current;
-    const layerGroup = layerGroupRef.current;
-
-    if (!L || !map || !layerGroup || !gisData) return;
-
-    layerGroup.clearLayers();
-
-    // Tile Layer: Satellite (Esri) vs Standard (OpenStreetMap)
-    let tileUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-    let attribution = 'Tiles &copy; Esri &mdash; HTX Tân Quan Ecofarm GIS';
-
-    if (activeLayer === 'standard') {
-      tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-      attribution = '&copy; OpenStreetMap contributors';
-    }
-
-    L.tileLayer(tileUrl, { attribution, maxZoom: 19 }).addTo(layerGroup);
-
-    // Filter parcels by variety
-    const filteredParcels = gisData.parcels.filter(p => {
-      if (selectedVariety === 'ALL') return true;
-      return p.cropVariety.toLowerCase().includes(selectedVariety.toLowerCase());
-    });
-
-    // Color code parcels by health / pest risk
-    filteredParcels.forEach((parcel) => {
-      let fillColor = '#10B981'; // Emerald Green
-      let strokeColor = '#059669';
-
-      if (parcel.pestRisk === 'Trung bình') {
-        fillColor = '#F59E0B'; // Amber
-        strokeColor = '#D97706';
-      } else if (parcel.pestRisk === 'Cao') {
-        fillColor = '#EF4444'; // Red
-        strokeColor = '#DC2626';
-      }
-
-      const polygonCoords = parcel.polygon.map(coord => [coord.lat, coord.lng]);
-
-      // Polygon outline for 100ha plot
-      const polygon = L.polygon(polygonCoords, {
-        color: strokeColor,
-        weight: 3,
-        fillColor: fillColor,
-        fillOpacity: 0.45
-      }).addTo(layerGroup);
-
-      // Popup on click
-      const popupContent = `
-        <div style="font-family: Roboto, sans-serif; padding: 4px; max-width: 240px;">
-          <h4 style="margin: 0 0 6px 0; color: #15803d; font-size: 14px; font-weight: bold;">
-            🌿 ${parcel.name}
-          </h4>
-          <p style="margin: 2px 0; font-size: 12px;"><b>Hộ thành viên:</b> ${parcel.farmerName}</p>
-          <p style="margin: 2px 0; font-size: 12px;"><b>Mã MSVT:</b> <span style="background: #e0f2fe; padding: 2px 4px; borderRadius: 4px; color: #0369a1;">${parcel.code}</span></p>
-          <p style="margin: 2px 0; font-size: 12px;"><b>Giống:</b> ${parcel.cropVariety}</p>
-          <p style="margin: 2px 0; font-size: 12px;"><b>Diện tích:</b> ${parcel.areaHa} ha (${parcel.treeCount} cây)</p>
-          <p style="margin: 2px 0; font-size: 12px;"><b>Độ ẩm đất:</b> ${parcel.moistureLevel} | <b>pH:</b> ${parcel.soilPh}</p>
-          <p style="margin: 2px 0; font-size: 12px;"><b>Dự báo sản lượng:</b> ${parcel.yieldEstTons} Tấn</p>
-          <button id="btn-parcel-${parcel.id}" style="margin-top: 8px; width: 100%; background: #1677ff; color: white; border: none; padding: 6px; border-radius: 4px; cursor: pointer; font-size: 12px;">
-            🔍 Xem chi tiết lô đất
-          </button>
-        </div>
-      `;
-
-      polygon.bindPopup(popupContent);
-
-      polygon.on('popupopen', () => {
-        const btn = document.getElementById(`btn-parcel-${parcel.id}`);
-        if (btn) {
-          btn.onclick = () => {
-            setSelectedParcel(parcel);
-            setDrawerOpen(true);
-          };
-        }
-      });
-
-      // Add center Marker with label
-      const bounds = polygon.getBounds();
-      const centerMarker = bounds.getCenter();
-
-      const customIcon = L.divIcon({
-        className: 'custom-div-icon',
-        html: `
-          <div style="background: rgba(15, 23, 42, 0.85); color: white; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; border: 1.5px solid white; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">
-            📍 ${parcel.code.split('-').pop()} (${parcel.areaHa}ha)
-          </div>
-        `,
-        iconSize: [80, 24],
-        iconAnchor: [40, 12]
-      });
-
-      L.marker(centerMarker, { icon: customIcon }).addTo(layerGroup);
-    });
-
-    // Boundary for overall 100ha HTX Region
-    const outerBoundary = [
-      [11.6480, 106.9070],
-      [11.6485, 106.9220],
-      [11.6355, 106.9225],
-      [11.6350, 106.9065]
-    ];
-
-    L.polygon(outerBoundary, {
-      color: '#2563EB',
-      weight: 2,
-      dashArray: '6, 6',
-      fill: false
-    }).addTo(layerGroup);
-  };
+  const crops = [...new Set(regions.map(region => region.cropName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  const totalHa = regions.reduce((sum, region) => sum + (region.areaM2 || 0), 0) / 10000;
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f8fafc', minHeight: '100vh' }}>
-      {/* Header Banner */}
-      <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
-        <Col>
-          <Title level={2} style={{ margin: 0, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 10 }}>
-            🗺️ BẢN ĐỒ SỐ GIS VÙNG TRỒNG SẦU RIÊNG 100 HA
-          </Title>
-          <Paragraph type="secondary" style={{ margin: '4px 0 0 0' }}>
-            HỢP TÁC XÃ SẦU RIÊNG TÂN QUAN ECOFARM (MST: <b>3801354951</b>) - Ấp Sóc Trào A, Xã Tân Quan, TP Đồng Nai, Việt Nam
-          </Paragraph>
-        </Col>
-        <Col>
-          <Space wrap>
-            <Tag color="green" style={{ fontSize: 13, padding: '4px 10px' }}>
-              <CheckCircleOutlined /> Đạt chuẩn MSVT & VietGAP
-            </Tag>
-            <Button icon={<SyncOutlined />} onClick={fetchGisData} loading={loading}>
-              Làm mới GIS
-            </Button>
-            <Button type="primary" icon={<CloudDownloadOutlined />} onClick={() => message.success('Đã xuất báo cáo tọa độ GPS và bản đồ vùng trồng 100ha!')}>
-              Xuất Báo Cáo GIS (PDF)
-            </Button>
-          </Space>
-        </Col>
+    <div style={{ padding: 24, background: '#f8fafc', minHeight: '100vh' }}>
+      <Row justify="space-between" align="middle" gutter={[12, 12]} style={{ marginBottom: 20 }}>
+        <Col><Typography.Title level={2} style={{ margin: 0 }}>Bản đồ vùng trồng</Typography.Title></Col>
+        <Col><Button icon={<SyncOutlined />} loading={loading} onClick={() => loadRegions()}>Làm mới</Button></Col>
       </Row>
-
-      {/* Overview Stats */}
+      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+      {tileStatus === 'fallback' && <Alert type="warning" showIcon message="Không tải được bản đồ đường, đang thử ảnh vệ tinh." style={{ marginBottom: 16 }} />}
+      {tileStatus === 'error' && <Alert type="error" showIcon message="Không tải được nền bản đồ. Kiểm tra kết nối đến OpenStreetMap và Esri, sau đó tải lại trang." style={{ marginBottom: 16 }} />}
       <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: 'linear-gradient(135deg, #065f46 0%, #047857 100%)', color: '#fff', borderRadius: 12 }}>
-            <Statistic title={<span style={{ color: '#a7f3d0' }}>Tổng diện tích số hóa</span>} value={100} suffix="ha" valueStyle={{ color: '#fff', fontWeight: 'bold' }} />
-            <Text style={{ color: '#d1fae5', fontSize: 12 }}>4 Lô chính - 45 Hộ thành viên</Text>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%)', color: '#fff', borderRadius: 12 }}>
-            <Statistic title={<span style={{ color: '#bfdbfe' }}>Tổng số cây Sầu riêng</span>} value={15000} suffix="gốc" valueStyle={{ color: '#fff', fontWeight: 'bold' }} />
-            <Text style={{ color: '#dbeafe', fontSize: 12 }}>Ri6 (50%), Monthong (40%), Musang King (10%)</Text>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: 'linear-gradient(135deg, #854d0e 0%, #a16207 100%)', color: '#fff', borderRadius: 12 }}>
-            <Statistic title={<span style={{ color: '#fef08a' }}>Dự báo sản lượng vĩnh cửu</span>} value={1400} suffix="Tấn/năm" valueStyle={{ color: '#fff', fontWeight: 'bold' }} />
-            <Text style={{ color: '#fef9c3', fontSize: 12 }}>Ước tính doanh thu ~ 112 Tỷ VNĐ</Text>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} style={{ background: 'linear-gradient(135deg, #312e81 0%, #4338ca 100%)', color: '#fff', borderRadius: 12 }}>
-            <Statistic title={<span style={{ color: '#c7d2fe' }}>Cảm biến IoT kết nối</span>} value={4} suffix="Trạm" valueStyle={{ color: '#fff', fontWeight: 'bold' }} />
-            <Text style={{ color: '#e0e7ff', fontSize: 12 }}>Thời tiết, Đất 20/50cm, pH, EC, Nước</Text>
-          </Card>
-        </Col>
+        <Col xs={24} sm={8}><Card><Statistic title="Vùng trồng" value={regions.length} /></Card></Col>
+        <Col xs={24} sm={8}><Card><Statistic title="Tổng diện tích" value={totalHa} precision={2} suffix="ha" /></Card></Col>
+        <Col xs={24} sm={8}><Card><Statistic title="Vùng đã vẽ ranh giới" value={regions.filter(region => getRegionBounds(region).length).length} /></Card></Col>
       </Row>
-
-      {/* Main Map & Filter Console */}
       <Row gutter={[16, 16]}>
-        <Col xs={24} lg={18}>
-          <Card 
-            bordered={false} 
-            title={
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontWeight: 'bold', fontSize: 16 }}>
-                  📍 BẢN ĐỒ VỆ TINH VÀ RANH GIỚI THỦA ĐẤT (GIS 100 HA)
-                </span>
-                <Space>
-                  <Select 
-                    value={activeLayer} 
-                    onChange={setActiveLayer}
-                    options={[
-                      { label: '🛰️ Bản đồ Vệ tinh High-Res (Esri)', value: 'satellite' },
-                      { label: '🗺️ Bản đồ Địa hình / Đường sá (OSM)', value: 'standard' }
-                    ]}
-                    style={{ width: 230 }}
-                  />
-                  <Select 
-                    value={selectedVariety} 
-                    onChange={setSelectedVariety}
-                    options={[
-                      { label: 'Tất cả giống Sầu riêng', value: 'ALL' },
-                      { label: 'Sầu riêng Ri6', value: 'Ri6' },
-                      { label: 'Sầu riêng Monthong/Dona', value: 'Monthong' },
-                      { label: 'Sầu riêng Musang King', value: 'Musang King' }
-                    ]}
-                    style={{ width: 210 }}
-                  />
-                </Space>
-              </div>
-            }
-            style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}
-          >
-            {/* Map Container */}
-            <div 
-              ref={mapContainerRef} 
-              style={{ 
-                height: '580px', 
-                width: '100%', 
-                borderRadius: '8px', 
-                overflow: 'hidden',
-                position: 'relative',
-                zIndex: 1
-              }}
-            />
+        <Col xs={24} lg={17}>
+          <Card title="Ranh giới và vị trí">
+            <div ref={element} aria-label="Bản đồ các vùng trồng" style={{ height: 520, borderRadius: 8, zIndex: 0 }} />
           </Card>
         </Col>
-
-        {/* Control Panel / Layer Toggles */}
-        <Col xs={24} lg={6}>
-          <Card 
-            title={<span style={{ fontWeight: 'bold' }}>⚙️ LỚP DỮ LIỆU BẢN ĐỒ (LAYERS)</span>} 
-            bordered={false} 
-            style={{ borderRadius: 12, marginBottom: 16 }}
-          >
-            <Space direction="vertical" style={{ width: '100%' }} size="middle">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text><Badge color="#10B981" text="🌱 Lớp Vùng trồng & Ranh giới" /></Text>
-                <Switch defaultChecked disabled />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text><Badge color="#3B82F6" text="💧 Lớp Hệ thống tưới nhỏ giọt" /></Text>
-                <Switch checked={showIrrigationLayer} onChange={setShowIrrigationLayer} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text><Badge color="#EF4444" text="🐛 Lớp Cảnh báo Sâu bệnh" /></Text>
-                <Switch checked={showPestLayer} onChange={setShowPestLayer} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text><Badge color="#F59E0B" text="📊 Lớp Dự báo Sản lượng" /></Text>
-                <Switch checked={showYieldLayer} onChange={setShowYieldLayer} />
-              </div>
-            </Space>
-          </Card>
-
-          {/* Quick Parcels List */}
-          <Card 
-            title={<span style={{ fontWeight: 'bold' }}>🏡 NÔNG HỘ VÀ LÔ CANH TÁC</span>} 
-            bordered={false} 
-            style={{ borderRadius: 12 }}
-          >
-            <Space direction="vertical" style={{ width: '100%' }} size="small">
-              {gisData?.parcels?.map(parcel => (
-                <div 
-                  key={parcel.id} 
-                  onClick={() => {
-                    setSelectedParcel(parcel);
-                    setDrawerOpen(true);
-                  }}
-                  style={{ 
-                    padding: '10px 12px', 
-                    borderRadius: 8, 
-                    border: '1px solid #e2e8f0', 
-                    cursor: 'pointer',
-                    backgroundColor: '#fff',
-                    transition: 'all 0.2s',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.borderColor = '#1677ff'}
-                  onMouseLeave={(e) => e.currentTarget.style.borderColor = '#e2e8f0'}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: 13 }}>
-                    <span>{parcel.name}</span>
-                    <Tag color="blue">{parcel.code}</Tag>
-                  </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-                    Hộ: {parcel.farmerName} | {parcel.areaHa} ha ({parcel.treeCount} cây)
-                  </div>
-                </div>
-              ))}
-            </Space>
+        <Col xs={24} lg={7}>
+          <Card title="Danh sách vùng trồng">
+            <Select allowClear value={crop} onChange={setCrop} placeholder="Tất cả cây trồng" options={crops.map(value => ({ value, label: value }))} style={{ width: '100%', marginBottom: 12 }} />
+            <List
+              loading={loading}
+              dataSource={filtered}
+              rowKey="_id"
+              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có vùng trồng" /> }}
+              style={{ maxHeight: 460, overflowY: 'auto' }}
+              renderItem={region => (
+                <List.Item>
+                  <Button type="link" onClick={() => openRegion(region)} style={{ padding: 0, whiteSpace: 'normal', height: 'auto', textAlign: 'left' }}>
+                    <span>{region.code} · {region.name}</span>
+                  </Button>
+                </List.Item>
+              )}
+            />
           </Card>
         </Col>
       </Row>
-
-      {/* Parcel Detail Drawer */}
-      <Drawer
-        title={<span style={{ fontWeight: 'bold', color: '#15803d', fontSize: 16 }}>📋 HỒ SƠ SỐ LÔ CANH TÁC & MÃ SỐ VÙNG TRỒNG</span>}
-        placement="right"
-        width={480}
-        onClose={() => setDrawerOpen(false)}
-        open={drawerOpen}
-      >
-        {selectedParcel && (
-          <Space direction="vertical" style={{ width: '100%' }} size="large">
-            <Alert
-              message={`Mã số vùng trồng: ${selectedParcel.code}`}
-              description="Đã được chuẩn hóa dữ liệu GIS và chứng nhận tiêu chuẩn VietGAP xuất khẩu sang thị trường Trung Quốc (GACC) & G7."
-              type="success"
-              showIcon
-            />
-
-            <div>
-              <Title level={4} style={{ color: '#0f172a', margin: 0 }}>
-                {selectedParcel.name}
-              </Title>
-              <Text type="secondary">Chủ hộ canh tác: <b>{selectedParcel.farmerName}</b> ({selectedParcel.farmerPhone})</Text>
-            </div>
-
-            <Card size="small" title="📌 THÔNG TIN ĐỊA LÝ & SINH TRƯỞNG">
-              <Row gutter={[12, 12]}>
-                <Col span={12}>
-                  <Text type="secondary">Diện tích quy hoạch:</Text>
-                  <div><b>{selectedParcel.areaHa} ha</b></div>
-                </Col>
-                <Col span={12}>
-                  <Text type="secondary">Số lượng cây:</Text>
-                  <div><b>{selectedParcel.treeCount} gốc</b></div>
-                </Col>
-                <Col span={12}>
-                  <Text type="secondary">Giống sầu riêng:</Text>
-                  <div><b>{selectedParcel.cropVariety}</b></div>
-                </Col>
-                <Col span={12}>
-                  <Text type="secondary">Độ ẩm đất hiện tại:</Text>
-                  <div><Tag color="green">{selectedParcel.moistureLevel}</Tag></div>
-                </Col>
-                <Col span={12}>
-                  <Text type="secondary">Chỉ số pH đất:</Text>
-                  <div><b>{selectedParcel.soilPh}</b> (Chuẩn: 5.5 - 6.5)</div>
-                </Col>
-                <Col span={12}>
-                  <Text type="secondary">Cảnh báo sâu bệnh:</Text>
-                  <div><Tag color={selectedParcel.pestRisk === 'Thấp' ? 'green' : 'gold'}>{selectedParcel.pestRisk}</Tag></div>
-                </Col>
-              </Row>
-            </Card>
-
-            <Card size="small" title="📊 DỰ BÁO THU HOẠCH & DOANH THU">
-              <Statistic title="Sản lượng ước tính" value={selectedParcel.yieldEstTons} suffix="Tấn" valueStyle={{ color: '#15803d', fontWeight: 'bold' }} />
-              <Paragraph style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
-                Nhật ký ghi chép VietGAP mới nhất: <b>{selectedParcel.lastJournalDate}</b>
-              </Paragraph>
-            </Card>
-
-            <Space wrap style={{ width: '100%', justifyContent: 'flex-end' }}>
-              <Button onClick={() => setDrawerOpen(false)}>Đóng</Button>
-              <Button type="primary" icon={<FileTextOutlined />} onClick={() => message.info(`Đang tải nhật ký canh tác của ${selectedParcel.farmerName}...`)}>
-                Xem Nhật Ký VietGAP
-              </Button>
-            </Space>
-          </Space>
+      <Drawer title={selected?.name} open={Boolean(selected)} onClose={() => setSelected(null)}>
+        {selected && (
+          <Descriptions column={1}>
+            <Descriptions.Item label="Mã vùng">{selected.code}</Descriptions.Item>
+            <Descriptions.Item label="Trạng thái"><RegionStatus status={selected.status} /></Descriptions.Item>
+            <Descriptions.Item label="Cây trồng">{selected.cropName || 'Chưa cập nhật'}</Descriptions.Item>
+            <Descriptions.Item label="Địa chỉ">{[selected.address, selected.ward, selected.province].filter(Boolean).join(', ') || 'Chưa cập nhật'}</Descriptions.Item>
+            <Descriptions.Item label="Diện tích">{selected.areaM2 == null ? 'Chưa cập nhật' : `${selected.areaM2.toLocaleString('vi-VN')} m²`}</Descriptions.Item>
+            <Descriptions.Item label="Hộ canh tác"><Space wrap>{selected.farmerIds?.map(farmer => farmer.fullname || farmer.username).filter(Boolean).join(', ') || 'Chưa gán hộ'}</Space></Descriptions.Item>
+          </Descriptions>
         )}
       </Drawer>
     </div>

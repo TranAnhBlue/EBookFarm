@@ -1,6 +1,9 @@
 import React, { lazy } from 'react';
 import { Route } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
+import { isFarmer, canManageHtxJournals } from '../utils/roles';
+
+const canAccessJournal = (role) => isFarmer(role) || canManageHtxJournals(role);
 
 import JournalList from '../pages/Journal/JournalList';
 import JournalEntry from '../pages/Journal/JournalEntry';
@@ -33,34 +36,34 @@ export const renderJournalRoutes = () => (
     <Route path="inventory/models" element={<ProtectedRoute><AdminInventory /></ProtectedRoute>} />
 
     <Route path="vietgap/:subCategory">
-      <Route index element={<ProtectedRoute farmerOnly><JournalList /></ProtectedRoute>} />
-      <Route path="new/:schemaId" element={<ProtectedRoute farmerOnly><JournalEntry /></ProtectedRoute>} />
-      <Route path="edit/:id" element={<ProtectedRoute farmerOnly><JournalEntry /></ProtectedRoute>} />
-      <Route path="durian" element={<ProtectedRoute farmerOnly><DurianJournalPage /></ProtectedRoute>} />
-      <Route path="durian/:id" element={<ProtectedRoute farmerOnly><DurianJournalPage /></ProtectedRoute>} />
+      <Route index element={<ProtectedRoute canAccess={canAccessJournal}><JournalList /></ProtectedRoute>} />
+      <Route path="new/:schemaId" element={<ProtectedRoute canAccess={canAccessJournal}><JournalEntry /></ProtectedRoute>} />
+      <Route path="edit/:id" element={<ProtectedRoute canAccess={canAccessJournal}><JournalEntry /></ProtectedRoute>} />
+      <Route path="durian" element={<ProtectedRoute canAccess={canAccessJournal}><DurianJournalPage /></ProtectedRoute>} />
+      <Route path="durian/:id" element={<ProtectedRoute canAccess={canAccessJournal}><DurianJournalPage /></ProtectedRoute>} />
     </Route>
     
     <Route path="farmer/durian-journal" element={<ProtectedRoute farmerOnly><DurianElectronicJournal /></ProtectedRoute>} />
     
     <Route path="huuco/:subCategory">
-      <Route index element={<ProtectedRoute farmerOnly><JournalList /></ProtectedRoute>} />
-      <Route path="new/:schemaId" element={<ProtectedRoute farmerOnly><JournalEntry /></ProtectedRoute>} />
-      <Route path="edit/:id" element={<ProtectedRoute farmerOnly><JournalEntry /></ProtectedRoute>} />
+      <Route index element={<ProtectedRoute canAccess={canAccessJournal}><JournalList /></ProtectedRoute>} />
+      <Route path="new/:schemaId" element={<ProtectedRoute canAccess={canAccessJournal}><JournalEntry /></ProtectedRoute>} />
+      <Route path="edit/:id" element={<ProtectedRoute canAccess={canAccessJournal}><JournalEntry /></ProtectedRoute>} />
     </Route>
 
     {/* === Nhật ký chuẩn VietGAP & Hữu cơ === */}
     <Route path="journal/select" element={<ProtectedRoute><JournalTypeSelector /></ProtectedRoute>} />
-    <Route path="vietgap/trong-trot" element={<ProtectedRoute farmerOnly><VietGAPTrongTrot /></ProtectedRoute>} />
-    <Route path="vietgap/chan-nuoi" element={<ProtectedRoute farmerOnly><VietGAPChanNuoi /></ProtectedRoute>} />
-    <Route path="vietgap/thuy-san" element={<ProtectedRoute farmerOnly><VietGAPThuySan /></ProtectedRoute>} />
-    <Route path="huuco/cay-trong" element={<ProtectedRoute farmerOnly><HuuCoCayTrong /></ProtectedRoute>} />
-    <Route path="huuco/chan-nuoi" element={<ProtectedRoute farmerOnly><HuuCoChanNuoi /></ProtectedRoute>} />
-    <Route path="huuco/thuy-san" element={<ProtectedRoute farmerOnly><HuuCoThuySan /></ProtectedRoute>} />
+    <Route path="vietgap/trong-trot" element={<ProtectedRoute canAccess={canAccessJournal}><VietGAPTrongTrot /></ProtectedRoute>} />
+    <Route path="vietgap/chan-nuoi" element={<ProtectedRoute canAccess={canAccessJournal}><VietGAPChanNuoi /></ProtectedRoute>} />
+    <Route path="vietgap/thuy-san" element={<ProtectedRoute canAccess={canAccessJournal}><VietGAPThuySan /></ProtectedRoute>} />
+    <Route path="huuco/cay-trong" element={<ProtectedRoute canAccess={canAccessJournal}><HuuCoCayTrong /></ProtectedRoute>} />
+    <Route path="huuco/chan-nuoi" element={<ProtectedRoute canAccess={canAccessJournal}><HuuCoChanNuoi /></ProtectedRoute>} />
+    <Route path="huuco/thuy-san" element={<ProtectedRoute canAccess={canAccessJournal}><HuuCoThuySan /></ProtectedRoute>} />
     
     <Route path="thongminh/:subCategory">
-      <Route index element={<ProtectedRoute farmerOnly><JournalList /></ProtectedRoute>} />
-      <Route path="new/:schemaId" element={<ProtectedRoute farmerOnly><JournalEntry /></ProtectedRoute>} />
-      <Route path="edit/:id" element={<ProtectedRoute farmerOnly><JournalEntry /></ProtectedRoute>} />
+      <Route index element={<ProtectedRoute canAccess={canAccessJournal}><JournalList /></ProtectedRoute>} />
+      <Route path="new/:schemaId" element={<ProtectedRoute canAccess={canAccessJournal}><JournalEntry /></ProtectedRoute>} />
+      <Route path="edit/:id" element={<ProtectedRoute canAccess={canAccessJournal}><JournalEntry /></ProtectedRoute>} />
     </Route>
     
     <Route path="docs" element={<ProtectedRoute farmerOnly><ProductionTech /></ProtectedRoute>} />

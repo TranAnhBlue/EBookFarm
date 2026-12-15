@@ -14,6 +14,7 @@ const plantingRegionSchema = new mongoose.Schema({
   province: { type: String, trim: true },
   ward: { type: String, trim: true },
   address: { type: String, trim: true },
+  description: { type: String, trim: true },
   areaM2: { type: Number, default: 0 },
   center: {
     lat: { type: Number },

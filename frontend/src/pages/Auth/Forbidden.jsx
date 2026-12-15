@@ -12,8 +12,7 @@ const Forbidden = () => {
 
   const handleGoHome = () => {
     if (!user) navigate('/login');
-    else if (user.role === 'Admin') navigate('/dashboard');
-    else navigate('/journal');
+    else navigate('/dashboard');
   };
 
   return (

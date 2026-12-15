@@ -16,6 +16,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
     // Không tự động chuyển hướng nếu đang ở trang login hoặc gọi api login/đổi mật khẩu bắt buộc
     const isLoginEndpoint = error.config.url.includes('/auth/login') || error.config.url.includes('/auth/force-change-password');
     const isLoginPage = window.location.pathname === '/login';

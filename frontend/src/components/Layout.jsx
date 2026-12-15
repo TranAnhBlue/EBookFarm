@@ -217,8 +217,8 @@ const MainLayout = () => {
 
   const adminItems = [
     { key: '/dashboard', icon: <AppstoreOutlined />, label: label('Tổng quan') },
-    { key: '/htx/gis-map', icon: <EnvironmentOutlined />, label: label('Bản đồ số GIS 100ha') },
-    { key: '/htx/iot-dashboard', icon: <ThunderboltOutlined />, label: label('Giám sát thông minh IoT') },
+    { key: '/htx/gis-map', icon: <EnvironmentOutlined />, label: label('Bản đồ vùng trồng') },
+    { key: '/htx/iot', icon: <ThunderboltOutlined />, label: label('Giám sát thông minh IoT') },
     { key: '/reports', icon: <BarChartOutlined />, label: label('Báo cáo & Thống kê') },
     { key: '/account-info', icon: <UserOutlined />, label: label('Thông tin tài khoản') },
     { key: '/form-builder', icon: <FileTextOutlined />, label: label('Biểu mẫu nhật ký') },
@@ -247,15 +247,6 @@ const MainLayout = () => {
         { key: '/admin/roles', label: 'Phân quyền & vai trò' },
       ],
     },
-    {
-      key: 'customer-mgmt',
-      icon: <GlobalOutlined />,
-      label: label('Quản lý khách hàng'),
-      children: [
-        { key: '/admin/customers', label: 'Danh sách khách hàng' },
-        { key: '/admin/customer-rights', label: 'Quyền tài khoản thành viên' },
-      ],
-    },
     { key: '/admin/logs', icon: <SettingOutlined />, label: label('Nhật ký hệ thống') },
     {
       key: 'ai-tools',
@@ -275,9 +266,7 @@ const MainLayout = () => {
     },
   ];
 
-  const farmerItems = [
-    { key: '/dashboard', icon: <AppstoreOutlined />, label: label('Tổng quan') },
-    { key: '/reports', icon: <BarChartOutlined />, label: label('Báo cáo & Thống kê') },
+  const journalItems = [
     {
       key: 'vietgap',
       icon: <Sprout className="w-5 h-5 text-green-600" />,
@@ -308,6 +297,12 @@ const MainLayout = () => {
         { key: '/thongminh/chan-nuoi', label: 'Chăn nuôi' },
       ],
     },
+  ];
+
+  const farmerItems = [
+    { key: '/dashboard', icon: <AppstoreOutlined />, label: label('Tổng quan') },
+    { key: '/reports', icon: <BarChartOutlined />, label: label('Báo cáo & Thống kê') },
+    ...journalItems,
     { key: '/htx-assignments', icon: <FileDoneOutlined />, label: label('Yêu cầu từ HTX', badge('/htx-assignments')) },
     { key: '/htx-feedback', icon: <FileTextOutlined />, label: label('Báo cáo & đề xuất', badge('/htx-feedback')) },
     { key: '/inventory/farmer', icon: <InboxOutlined />, label: label('Tồn kho vật tư', badge('/inventory/farmer')) },
@@ -324,11 +319,11 @@ const MainLayout = () => {
   ];
 
   const traceabilityChildren = [
-    { key: '/htx/gis-map', icon: <EnvironmentOutlined />, label: 'Bản đồ số GIS 100ha' },
-    { key: '/htx/iot-dashboard', icon: <ThunderboltOutlined />, label: 'Giám sát thông minh IoT' },
-    canViewTraceability(role) && { key: '/htx/products', icon: <BarcodeOutlined />, label: 'Danh mục sản phẩm' },
-    canViewTraceability(role) && { key: '/htx/batches', icon: <BoxPlotOutlined />, label: 'Quản lý lô & TXNG' },
-    canManageTraceability(role) && { key: '/htx/portal-settings', icon: <CloudSyncOutlined />, label: 'Cấu hình Cổng QG' },
+    canViewTraceability(role) && { key: '/htx/gis-map', icon: <EnvironmentOutlined />, label: 'Bản đồ vùng trồng' },
+    canViewTraceability(role) && { key: '/htx/iot', icon: <ThunderboltOutlined />, label: 'Giám sát thông minh IoT' },
+    canManageTraceability(role) && { key: '/htx/products', icon: <BarcodeOutlined />, label: 'Danh mục sản phẩm' },
+    canManageTraceability(role) && { key: '/htx/batches', icon: <BoxPlotOutlined />, label: 'Quản lý lô & TXNG' },
+    canManageTraceability(role) && { key: '/htx/settings', icon: <CloudSyncOutlined />, label: 'Cấu hình Cổng QG' },
   ].filter(Boolean);
 
   const directorAdminPaths = ['/htx/documents', '/htx/tasks', '/htx/finance', '/htx/partners', '/htx/training'];
@@ -342,9 +337,10 @@ const MainLayout = () => {
     isHtxTechnical(role) && { key: '/htx/technical', icon: <ExperimentOutlined />, label: label('Ban kỹ thuật') },
     isHtxDistribution(role) && { key: '/htx/distribution', icon: <ShoppingOutlined />, label: label('Ban phân phối') },
     isHtxAccountant(role) && { key: '/htx/accounting', icon: <WalletOutlined />, label: label('Kế toán') },
-    (isHtxDirector(role) || canViewTraceability(role)) && { key: '/htx/planting-regions', icon: <EnvironmentOutlined />, label: label('Quản lý vùng trồng') },
+    canManageTraceability(role) && { key: '/htx/planting-regions', icon: <EnvironmentOutlined />, label: label('Quản lý vùng trồng') },
 
     canViewHtxReports(role) && { key: '/reports', icon: <BarChartOutlined />, label: label('Báo cáo & Thống kê') },
+    ...(canManageHtxJournals(role) ? journalItems : []),
     isHtxDirector(role) && {
       key: 'director-admin',
       icon: <FileDoneOutlined />,

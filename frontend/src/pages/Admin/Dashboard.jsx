@@ -124,8 +124,8 @@ const Dashboard = () => {
     { title: 'Biểu mẫu nhật ký', icon: <LinkIcon className="w-8 h-8" />, path: '/form-builder', color: '#f59e0b' },
     { title: 'Mô hình nông nghiệp', icon: <Leaf className="w-8 h-8" />, path: '/agriculture-models', color: '#22c55e' },
     { title: 'Kho vật tư', icon: <Package className="w-8 h-8" />, path: '/inventory/items', color: '#ec4899' },
-    { title: 'Nhật ký hệ thống', icon: <PawPrint className="w-8 h-8" />, path: '/admin/logs/access', color: '#10b981' },
-    { title: 'Cấu hình hệ thống', icon: <Fish className="w-8 h-8" />, path: '/admin/config/backup', color: '#06b6d4' },
+    { title: 'Nhật ký hệ thống', icon: <PawPrint className="w-8 h-8" />, path: '/admin/logs', color: '#10b981' },
+    { title: 'Cấu hình hệ thống', icon: <Fish className="w-8 h-8" />, path: '/admin/backup', color: '#06b6d4' },
   ];
 
   const farmerQuickAccess = [
