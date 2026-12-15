@@ -7,11 +7,11 @@ import {
   Image,
   StyleSheet,
   RefreshControl,
-  ActivityIndicator,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import api from '../api/api';
+import { AppState } from '../components/common';
 
 export default function NewsListScreen({ navigation }) {
   const [selectedCategory, setSelectedCategory] = useState('Tất cả');
@@ -48,11 +48,7 @@ export default function NewsListScreen({ navigation }) {
   };
 
   if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#22c55e" />
-      </View>
-    );
+    return <AppState />;
   }
 
   return (
@@ -148,12 +144,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f9fafb',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#fff',
   },
   header: {
     flexDirection: 'row',

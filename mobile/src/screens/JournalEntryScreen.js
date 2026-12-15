@@ -13,6 +13,8 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../api/api';
+import JournalTabBar from '../components/journal/JournalTabBar';
+import { AppState } from '../components/common';
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -494,20 +496,11 @@ export default function JournalEntryScreen({ route, navigation }) {
   };
 
   if (schemaLoading || journalLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#22c55e" />
-      </View>
-    );
+    return <AppState />;
   }
 
   if (!schema) {
-    return (
-      <View style={styles.errorContainer}>
-        <Feather name="alert-circle" size={64} color="#ef4444" />
-        <Text style={styles.errorText}>Không tìm thấy biểu mẫu</Text>
-      </View>
-    );
+    return <AppState type="error" message="Không tìm thấy biểu mẫu" />;
   }
 
   const currentTable = schema.tables[activeTab];
@@ -531,24 +524,11 @@ export default function JournalEntryScreen({ route, navigation }) {
       </View>
 
       {/* Tabs */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.tabsContainer}
-        contentContainerStyle={styles.tabsContent}
-      >
-        {schema.tables.map((table, index) => (
-          <TouchableOpacity
-            key={index}
-            style={[styles.tab, activeTab === index && styles.tabActive]}
-            onPress={() => setActiveTab(index)}
-          >
-            <Text style={[styles.tabText, activeTab === index && styles.tabTextActive]}>
-              {table.tableName}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <JournalTabBar
+        tables={schema.tables}
+        activeIndex={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Form Content */}
       <ScrollView style={styles.formContainer} contentContainerStyle={styles.formContent}>
@@ -704,25 +684,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f9fafb',
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    padding: 32,
-  },
-  errorText: {
-    fontSize: 18,
-    color: '#6b7280',
-    marginTop: 16,
-    textAlign: 'center',
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -753,37 +714,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#9ca3af',
     marginTop: 2,
-  },
-  tabsContainer: {
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
-    maxHeight: 60,
-  },
-  tabsContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  tab: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#f3f4f6',
-    marginRight: 8,
-    alignSelf: 'flex-start',
-    flexShrink: 1,
-  },
-  tabActive: {
-    backgroundColor: '#22c55e',
-  },
-  tabText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#6b7280',
-  },
-  tabTextActive: {
-    color: '#fff',
   },
   formContainer: {
     flex: 1,

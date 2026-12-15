@@ -6,12 +6,12 @@ import {
   TouchableOpacity,
   Image,
   StyleSheet,
-  ActivityIndicator,
   Share,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import api from '../api/api';
+import { AppState } from '../components/common';
 
 export default function NewsDetailScreen({ route, navigation }) {
   const { newsId } = route.params;
@@ -51,22 +51,17 @@ export default function NewsDetailScreen({ route, navigation }) {
   };
 
   if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#22c55e" />
-      </View>
-    );
+    return <AppState />;
   }
 
   if (!news) {
     return (
-      <View style={styles.errorContainer}>
-        <Feather name="alert-circle" size={64} color="#d1d5db" />
-        <Text style={styles.errorText}>Không tìm thấy tin tức</Text>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.backButtonText}>Quay lại</Text>
-        </TouchableOpacity>
-      </View>
+      <AppState
+        type="error"
+        message="Không tìm thấy tin tức"
+        actionLabel="Quay lại"
+        onAction={() => navigation.goBack()}
+      />
     );
   }
 
@@ -193,24 +188,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#fff',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  errorText: {
-    fontSize: 18,
-    color: '#6b7280',
-    marginTop: 16,
-    marginBottom: 24,
   },
   header: {
     flexDirection: 'row',
@@ -402,10 +379,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
-  },
-  backButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
   },
 });

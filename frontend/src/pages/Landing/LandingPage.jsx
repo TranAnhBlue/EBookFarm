@@ -38,6 +38,7 @@ import { useAuthStore } from '../../store/authStore';
 import PublicNavbar from '../../components/PublicNavbar';
 import PublicFooter from '../../components/PublicFooter';
 import AIChatWidget from '../../components/AIChatWidget';
+import { HeroStats, SectionHeading } from '../../components/landing';
 import api from '../../services/api';
 import './LandingStyles.css';
 import './LandingAnimations.css';
@@ -45,6 +46,12 @@ import './LandingAnimations.css';
 const { Title, Text, Paragraph } = Typography;
 const { Option } = Select;
 const { TextArea } = Input;
+
+const heroStats = [
+    { value: '500+', label: 'Nông trại' },
+    { value: '35+', label: 'Tiêu chuẩn VietGAP/Hữu cơ' },
+    { value: '100%', label: 'Minh bạch' },
+];
 
 const LandingPage = () => {
     const navigate = useNavigate();
@@ -189,20 +196,7 @@ const LandingPage = () => {
                                     Tra cứu Văn bản <SearchOutlined />
                                 </Button>
                             </Space>
-                            <div className="flex flex-wrap items-center gap-x-12 gap-y-6 pt-12 scroll-reveal">
-                                <div className="flex flex-col count-up">
-                                    <span className="text-3xl font-black text-gray-900">500+</span>
-                                    <span className="text-amber-500 font-bold text-xs uppercase tracking-widest">Nông trại</span>
-                                </div>
-                                <div className="flex flex-col count-up" style={{ animationDelay: '0.2s' }}>
-                                    <span className="text-3xl font-black text-gray-900">35+</span>
-                                    <span className="text-amber-500 font-bold text-xs uppercase tracking-widest">Tiêu chuẩn VietGAP/Hữu cơ</span>
-                                </div>
-                                <div className="flex flex-col count-up" style={{ animationDelay: '0.4s' }}>
-                                    <span className="text-3xl font-black text-gray-900">100%</span>
-                                    <span className="text-amber-500 font-bold text-xs uppercase tracking-widest">Minh bạch</span>
-                                </div>
-                            </div>
+                            <HeroStats items={heroStats} />
                         </Col>
                         <Col xs={24} lg={10} className="hidden lg:block relative">
                             <div className="floating-element">
@@ -232,18 +226,12 @@ const LandingPage = () => {
                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-green-500/20 to-transparent"></div>
 
                 <div className="max-w-5xl mx-auto relative z-10">
-                    <div className="text-center mb-16 scroll-reveal">
-                        <div className="inline-flex items-center gap-3 bg-white px-4 py-2 rounded-2xl shadow-sm border border-gray-100 mb-6 hover-lift transition-all">
-                            <QrcodeOutlined className="text-green-600 text-xl" />
-                            <Text className="text-gray-900 font-black uppercase text-[10px] tracking-widest">Trung tâm xác thực</Text>
-                        </div>
-                        <Title level={2} className="!text-gray-900 !mb-4 md:!text-5xl font-black">
-                            Tra cứu nguồn gốc sản phẩm
-                        </Title>
-                        <Paragraph className="text-gray-500 text-lg max-w-2xl mx-auto">
-                            Minh bạch thông tin từ nông trại đến bàn ăn chỉ với một thao tác quét mã hoặc nhập mã truy xuất.
-                        </Paragraph>
-                    </div>
+                    <SectionHeading
+                        badge="Trung tâm xác thực"
+                        icon={<QrcodeOutlined className="text-green-600 text-xl" />}
+                        title="Tra cứu nguồn gốc sản phẩm"
+                        description="Minh bạch thông tin từ nông trại đến bàn ăn chỉ với một thao tác quét mã hoặc nhập mã truy xuất."
+                    />
 
                     <div className="relative scroll-reveal">
                         {/* Decorative glow behind card */}

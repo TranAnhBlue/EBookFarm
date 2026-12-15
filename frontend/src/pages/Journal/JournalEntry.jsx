@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { Card, Form, Input, InputNumber, Button, DatePicker, Select, AutoComplete, Typography, message, Skeleton, Space, Tabs, Upload, Tag, Modal, Image, Tooltip } from 'antd';
+import { Card, Form, Input, InputNumber, Button, DatePicker, Select, AutoComplete, Typography, message, Skeleton, Space, Tabs, Tag, Modal, Image, Tooltip } from 'antd';
 import dayjs from 'dayjs';
-import { InboxOutlined, PlusOutlined, DeleteOutlined, EditOutlined, PrinterOutlined, FilePdfOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, PrinterOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../services/api';
 import VoiceInput from '../../components/VoiceInput';
@@ -11,6 +11,8 @@ import { useAuthStore } from '../../store/authStore';
 import HouseholdSelector from '../../components/HouseholdSelector';
 import JournalExportPrintModal from '../../components/JournalExportPrintModal';
 import { shouldDisableField, clearHouseholdFields } from '../../utils/householdAutoFill';
+import { getRelativeUploadPath, getUploadFileUrl } from '../../utils/journalFiles';
+import { JournalAttachmentUploader, JournalStatusField } from '../../components/journal';
 
 const { Title } = Typography;
 const { Option } = Select;
@@ -103,12 +105,11 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
 
         if (res.data.success) {
           const fileData = res.data.data;
-          const fileBaseURL = api.defaults.baseURL.replace('/api', '');
           const newFile = {
             uid: file.uid,
             name: file.name,
             status: 'done',
-            url: fileData.url.startsWith('http') ? fileData.url : `${fileBaseURL}${fileData.url}`,
+            url: getUploadFileUrl(api.defaults.baseURL, fileData.url),
             response: fileData
           };
           setFileList(prev => [...prev, newFile]);
@@ -1237,8 +1238,6 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
       console.log('📦 Payload status:', finalStatus);
 
       const uploadedFiles = fileList.filter(f => f.status === 'done');
-      const fileBaseURL = api.defaults.baseURL.replace('/api', '');
-
       const images = [];
       const documents = [];
 
@@ -1246,9 +1245,7 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
         let finalUrl = f.url || (f.response?.data?.url);
         if (!finalUrl) return;
 
-        if (finalUrl.startsWith(fileBaseURL)) {
-          finalUrl = finalUrl.replace(fileBaseURL, '');
-        }
+        finalUrl = getRelativeUploadPath(api.defaults.baseURL, finalUrl);
 
         const isImage = /\.(jpg|jpeg|png|gif|webp|heic)$/i.test(finalUrl) || (f.type && f.type.startsWith('image/'));
         
@@ -2257,7 +2254,6 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
       form.setFieldsValue(convertedEntries);
 
       // Load existing images/attachments
-      const fileBaseURL = api.defaults.baseURL.replace('/api', '');
       const existingFiles = [];
 
       if (journalData.images && journalData.images.length > 0) {
@@ -2266,8 +2262,8 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
             uid: img._id || `img-${index}`,
             name: img.caption || img.url.split('/').pop(),
             status: 'done',
-            url: img.url.startsWith('http') ? img.url : `${fileBaseURL}${img.url}`,
-            thumbUrl: img.url.startsWith('http') ? img.url : `${fileBaseURL}${img.url}`,
+            url: getUploadFileUrl(api.defaults.baseURL, img.url),
+            thumbUrl: getUploadFileUrl(api.defaults.baseURL, img.url),
           });
         });
       }
@@ -2278,7 +2274,7 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
             uid: doc._id || `doc-${index}`,
             name: doc.name || doc.url.split('/').pop(),
             status: 'done',
-            url: doc.url.startsWith('http') ? doc.url : `${fileBaseURL}${doc.url}`,
+            url: getUploadFileUrl(api.defaults.baseURL, doc.url),
             type: doc.type
           });
         });
@@ -2813,27 +2809,7 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
         }}
       >
         {/* ===== TÀI LIỆU ĐÍNH KÈM ===== */}
-        <Card className="rounded-[28px] border border-blue-200 bg-blue-50/30 shadow-sm">
-          <Title level={5} className="text-blue-700 !mb-6 border-b border-blue-200 pb-3 flex items-center gap-2">
-            📎 Tài liệu đính kèm
-          </Title>
-          <Upload.Dragger
-            {...uploadProps}
-            className="bg-white"
-            style={{ padding: '20px', border: '2px dashed #93c5fd', borderRadius: '16px' }}
-          >
-            <div className="flex flex-col items-center justify-center py-4">
-              <InboxOutlined className="text-blue-400 text-5xl mb-3" />
-              <p className="text-gray-700 font-semibold mb-1">Tải sơ đồ lên tại đây</p>
-              <p className="text-gray-500 text-sm mb-2">
-                Nhấp hoặc kéo tệp vào khu vực này để tải lên
-              </p>
-              <p className="text-xs text-gray-400">
-                Hỗ trợ: PDF, Word, Excel, Hình ảnh (tối đa 10MB/file)
-              </p>
-            </div>
-          </Upload.Dragger>
-        </Card>
+        <JournalAttachmentUploader uploadProps={uploadProps} />
 
         {/* ===== TABS VietGAP ===== */}
         <Tabs
@@ -2845,20 +2821,7 @@ const JournalEntry = ({ schemaId: propsSchemaId, id: propsId }) => {
         />
 
         {/* ===== TRẠNG THÁI ===== */}
-        <Card className="mt-6 rounded-2xl shadow-sm border border-gray-100 bg-white">
-          <div className="w-1/2">
-            <Form.Item name="status" label="Trạng thái hồ sơ" initialValue="Draft" className="mb-0">
-              <Select size="large" className="rounded-xl" disabled>
-                <Option value="Assigned">Mới được phân công (Chờ ghi chép)</Option>
-                <Option value="Draft">Đang thực hiện (Lưu nháp)</Option>
-                <Option value="Submitted">Đã gửi (Chờ phê duyệt)</Option>
-                <Option value="Revision Requested">Yêu cầu sửa đổi</Option>
-                <Option value="Verified">Đã được duyệt (Thành công)</Option>
-                <Option value="Locked">Đã khóa</Option>
-              </Select>
-            </Form.Item>
-          </div>
-        </Card>
+        <JournalStatusField />
       </Form>
 
       {/* Image Preview Modal */}

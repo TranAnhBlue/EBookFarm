@@ -23,10 +23,7 @@ app.use(cors({
     // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
     
-    // Check if origin is allowed
-    const isAllowed = allowedOrigins.some(allowed => origin === allowed || (allowed && origin.startsWith(allowed))) || 
-                     origin.endsWith('.vercel.app') || 
-                     origin.includes('localhost');
+    const isAllowed = allowedOrigins.includes(origin);
                      
     if (isAllowed) {
       callback(null, true);
@@ -40,12 +37,6 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
 }));
 app.use(express.json());
-
-// Middleware: Force UTF-8 encoding for all responses
-app.use((req, res, next) => {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  next();
-});
 
 // Middleware to ensure DB connection for each request
 app.use(async (req, res, next) => {
@@ -67,7 +58,9 @@ app.use(async (req, res, next) => {
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.use((req, res, next) => {
-  console.log(`${new Date().toISOString()} - ${req.method} ${req.originalUrl}`);
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`${new Date().toISOString()} - ${req.method} ${req.originalUrl}`);
+  }
   next();
 });
 
@@ -178,7 +171,11 @@ app.get('/', (req, res) => {
 
 app.use((err, req, res, next) => {
     console.error(err.stack);
-    res.status(500).json({ success: false, message: 'Internal Server Error', error: err.message });
+    const status = err.status || 500;
+    res.status(status).json({
+      success: false,
+      message: status === 500 ? 'Internal Server Error' : err.message,
+    });
 });
 
 // Export app for Vercel serverless

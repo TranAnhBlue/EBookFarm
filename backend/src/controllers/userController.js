@@ -70,9 +70,6 @@ const updateUserRoleStatus = async (req, res) => {
 
 const updateProfile = async (req, res) => {
   try {
-    console.log('[PROFILE] Updating profile for user:', req.user._id);
-    console.log('[PROFILE] Request body:', req.body);
-
     const { 
       fullname, 
       phone, 

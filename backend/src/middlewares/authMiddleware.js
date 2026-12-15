@@ -4,10 +4,17 @@ const { isAdminRole, isHtxRole } = require('../utils/roles');
 
 const protect = async (req, res, next) => {
   let token;
+  const jwtSecret = process.env.JWT_SECRET;
+
+  if (!jwtSecret) {
+    console.error('JWT_SECRET is not configured');
+    return res.status(500).json({ success: false, message: 'Authentication is not configured' });
+  }
+
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     try {
       token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+      const decoded = jwt.verify(token, jwtSecret);
       req.user = await User.findById(decoded.id)
         .select('-password')
         .populate('htxId', 'fullname username email phone')
