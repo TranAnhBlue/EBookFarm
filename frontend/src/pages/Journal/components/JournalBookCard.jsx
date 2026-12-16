@@ -19,11 +19,7 @@ export default function JournalBookCard({ book, onSelect, onDelete, onUpdatePhot
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (onUpdatePhoto) onUpdatePhoto(book.id, ev.target.result);
-    };
-    reader.readAsDataURL(file);
+    if (onUpdatePhoto) onUpdatePhoto(book.id, file);
     e.target.value = '';
   };
 

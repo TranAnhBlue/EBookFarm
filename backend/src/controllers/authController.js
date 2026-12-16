@@ -12,7 +12,7 @@ const generateToken = (id, role) => {
 
 const registerUser = async (req, res) => {
   try {
-    const { username, email, password, role, fullname, phone, otp } = req.body;
+    const { username, email, password, fullname, phone } = req.body;
     
     if (!email) {
       return res.status(400).json({ success: false, message: 'Email là bắt buộc' });
@@ -43,10 +43,11 @@ const registerUser = async (req, res) => {
       password,
       fullname,
       phone,
-      role: role || 'Farmer'
+      role: 'Farmer'
     });
 
     if (user) {
+      try {
       // Notify admins about the new registration
       const { createNotification } = require('./notificationController');
       const admins = await User.find({ role: { $regex: /^admin$/i } });
@@ -55,11 +56,14 @@ const registerUser = async (req, res) => {
           recipient: admin._id,
           sender: user._id,
           title: 'Tài khoản đăng ký mới',
-          message: `Người dùng ${fullname || username} (${email}) vừa tạo tài khoản với vai trò ${role || 'Farmer'}.`,
+          message: `Người dùng ${fullname || username} (${email}) vừa tạo tài khoản với vai trò Farmer.`,
           type: 'System',
           relatedId: user._id,
           relatedModel: 'User'
         });
+      }
+      } catch (notificationError) {
+        console.error('Không gửi được thông báo đăng ký:', notificationError.message);
       }
 
       res.status(201).json({

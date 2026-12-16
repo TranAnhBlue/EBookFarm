@@ -1,7 +1,22 @@
 const { InventoryItem, InventoryTransaction } = require('../models/Inventory');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const { createNotification } = require('./notificationController');
-const { isAdminRole, isHtxRole, getHtxOwnerId } = require('../utils/roles');
+const { isAdminRole, isHtxRole, isFarmerRole, canManageInventory, getHtxOwnerId } = require('../utils/roles');
+
+const positiveQuantity = value => {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : null;
+};
+
+const getPublicInventory = async (_req, res) => {
+  try {
+    const items = await InventoryItem.find({}).select('_id name unit category').lean();
+    res.json({ success: true, data: items });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Không tải được danh mục vật tư.' });
+  }
+};
 
 // Lấy danh sách vật tư của HTX hoặc Nông dân
 const getInventory = async (req, res) => {
@@ -22,97 +37,71 @@ const getInventory = async (req, res) => {
 
 // Thêm vật tư mới (Nhập kho)
 const addItem = async (req, res) => {
+  let session;
   try {
     const { name, category, unit, quantity, minQuantity, note, evidenceImage } = req.body;
+    const amount = positiveQuantity(quantity);
+    if (!amount) return res.status(400).json({ success: false, message: 'Số lượng phải lớn hơn 0.' });
+    if (isHtxRole(req.user.role) && !canManageInventory(req.user.role)) return res.status(403).json({ success: false, message: 'Bạn không có quyền nhập kho HTX.' });
     const owner = isHtxRole(req.user.role) ? getHtxOwnerId(req.user) : req.user._id;
-
-    // Kiểm tra xem đã có vật tư này chưa
-    let item = await InventoryItem.findOne({ name, owner, unit });
-
-    if (item) {
-      item.quantity += Number(quantity);
-      await item.save();
-    } else {
-      item = await InventoryItem.create({
-        name, category, unit, quantity, minQuantity, owner
-      });
-    }
-
-    // Ghi log giao dịch
-    await InventoryTransaction.create({
-      itemId: item._id,
-      type: 'Import',
-      quantity: Number(quantity),
-      performedBy: owner,
-      note: note || 'Nhập kho hệ thống',
-      evidenceImage: evidenceImage || null
+    session = await mongoose.startSession();
+    let item;
+    await session.withTransaction(async () => {
+      item = await InventoryItem.findOne({ name, owner, unit }).session(session);
+      if (item) { item.quantity += amount; await item.save({ session }); }
+      else {
+        [item] = await InventoryItem.create([{ name, category, unit, quantity: amount, minQuantity, owner }], { session });
+      }
+      await InventoryTransaction.create([{
+        itemId: item._id, type: 'Import', quantity: amount, performedBy: owner,
+        note: note || 'Nhập kho hệ thống', evidenceImage: evidenceImage || null,
+      }], { session });
     });
-
     res.json({ success: true, data: item });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    await session?.endSession();
   }
 };
 
 // HTX cấp phát vật tư cho nông dân
 const distributeItem = async (req, res) => {
+  let session;
   try {
     const { itemId, farmerId, quantity, note } = req.body;
+    const amount = positiveQuantity(quantity);
+    if (!amount) return res.status(400).json({ success: false, message: 'Số lượng phải lớn hơn 0.' });
+    if (!isHtxRole(req.user.role) || !canManageInventory(req.user.role)) return res.status(403).json({ success: false, message: 'Bạn không có quyền cấp phát vật tư.' });
     const htxId = getHtxOwnerId(req.user);
-
-    // 1. Kiểm tra kho HTX
-    const htxItem = await InventoryItem.findOne({ _id: itemId, owner: htxId });
-    if (!htxItem) return res.status(404).json({ success: false, message: 'Vật tư không tồn tại trong kho HTX.' });
-    if (htxItem.quantity < quantity) return res.status(400).json({ success: false, message: 'Số lượng trong kho không đủ để cấp phát.' });
-
-    // 2. Trừ kho HTX
-    htxItem.quantity -= Number(quantity);
-    await htxItem.save();
-
-    // 3. Tăng kho Nông dân (Hoặc tạo mới nếu chưa có)
-    let farmerItem = await InventoryItem.findOne({ 
-      name: htxItem.name, 
-      owner: farmerId, 
-      unit: htxItem.unit 
+    const farmer = await User.findOne({ _id: farmerId, htxId });
+    if (!farmer || !isFarmerRole(farmer.role)) return res.status(400).json({ success: false, message: 'Hộ nhận không thuộc HTX của bạn.' });
+    session = await mongoose.startSession();
+    let htxItem;
+    let farmerItem;
+    await session.withTransaction(async () => {
+      htxItem = await InventoryItem.findOneAndUpdate({ _id: itemId, owner: htxId, quantity: { $gte: amount } }, { $inc: { quantity: -amount } }, { new: true, session });
+      if (!htxItem) { const error = new Error('Vật tư không tồn tại hoặc số lượng trong kho không đủ.'); error.status = 400; throw error; }
+      farmerItem = await InventoryItem.findOne({ name: htxItem.name, owner: farmerId, unit: htxItem.unit }).session(session);
+      if (farmerItem) { farmerItem.quantity += amount; await farmerItem.save({ session }); }
+      else [farmerItem] = await InventoryItem.create([{ name: htxItem.name, category: htxItem.category, unit: htxItem.unit, quantity: amount, owner: farmerId }], { session });
+      await InventoryTransaction.create([{ itemId: htxItem._id, type: 'Distribute', quantity: amount, receiverId: farmerId, performedBy: htxId, note: note || 'Cấp phát từ HTX' }], { session });
     });
-
-    if (farmerItem) {
-      farmerItem.quantity += Number(quantity);
-      await farmerItem.save();
-    } else {
-      farmerItem = await InventoryItem.create({
-        name: htxItem.name,
-        category: htxItem.category,
-        unit: htxItem.unit,
-        quantity: Number(quantity),
-        owner: farmerId
-      });
-    }
-
-    // 4. Ghi log giao dịch cấp phát
-    await InventoryTransaction.create({
-      itemId: htxItem._id,
-      type: 'Distribute',
-      quantity: Number(quantity),
-      receiverId: farmerId,
-      performedBy: htxId,
-      note: note || `Cấp phát từ HTX`
-    });
-
-    // 5. Gửi thông báo cho Nông dân
     await createNotification({
       recipient: farmerId,
       sender: htxId,
       title: 'Nhận vật tư mới',
-      message: `HTX vừa cấp cho bạn ${quantity} ${htxItem.unit} ${htxItem.name}. Vui lòng kiểm tra mục Tồn kho.`,
+      message: `HTX vừa cấp cho bạn ${amount} ${htxItem.unit} ${htxItem.name}. Vui lòng kiểm tra mục Tồn kho.`,
       type: 'Inventory_Distributed',
       relatedId: farmerItem._id,
       relatedModel: 'InventoryItem'
-    });
+    }).catch(error => console.error('Không gửi được thông báo cấp phát:', error.message));
 
     res.json({ success: true, message: 'Cấp phát vật tư thành công.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status || 500).json({ success: false, message: error.message });
+  } finally {
+    await session?.endSession();
   }
 };
 
@@ -141,33 +130,30 @@ const getTransactions = async (req, res) => {
 
 // Nông dân sử dụng vật tư (Trừ kho khi ghi nhật ký)
 const consumeItem = async (req, res) => {
+  let session;
   try {
     const { itemId, quantity, note, journalId } = req.body;
+    const amount = positiveQuantity(quantity);
+    if (!amount) return res.status(400).json({ success: false, message: 'Số lượng phải lớn hơn 0.' });
     const userId = req.user._id;
-
-    const item = await InventoryItem.findOne({ _id: itemId, owner: userId });
-    if (!item) return res.status(404).json({ success: false, message: 'Vật tư không tồn tại trong kho của bạn.' });
-    if (item.quantity < quantity) return res.status(400).json({ success: false, message: 'Số lượng trong kho không đủ.' });
-
-    item.quantity -= Number(quantity);
-    await item.save();
-
-    await InventoryTransaction.create({
-      itemId: item._id,
-      type: 'Export', 
-      quantity: Number(quantity),
-      performedBy: userId,
-      note: note || `Sử dụng trong nhật ký: ${journalId || 'N/A'}`
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      const item = await InventoryItem.findOneAndUpdate({ _id: itemId, owner: userId, quantity: { $gte: amount } }, { $inc: { quantity: -amount } }, { new: true, session });
+      if (!item) { const error = new Error('Vật tư không tồn tại hoặc số lượng trong kho không đủ.'); error.status = 400; throw error; }
+      await InventoryTransaction.create([{ itemId: item._id, type: 'Export', quantity: amount, performedBy: userId, note: note || `Sử dụng trong nhật ký: ${journalId || 'N/A'}` }], { session });
     });
 
     res.json({ success: true, message: 'Đã trừ tồn kho vật tư.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status || 500).json({ success: false, message: error.message });
+  } finally {
+    await session?.endSession();
   }
 };
 
 module.exports = {
   getInventory,
+  getPublicInventory,
   addItem,
   distributeItem,
   getTransactions,

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Form, Input, Button, Card, Row, Col, Typography,
   Table, Modal, Upload, message, Popconfirm, Tag, Tooltip,
-  Space, Empty, Pagination, Spin
+  Space, Empty, Spin, Alert
 } from 'antd';
 import {
   ArrowLeftOutlined, DeleteOutlined, EditOutlined, PlusOutlined,
@@ -15,12 +15,13 @@ import { useAuthStore } from '../../store/authStore';
 import api from '../../services/api';
 
 // Data configs & Subcomponents
-import { FOUR_TABLES_CONFIG, getInitialBooksForType } from '../../data/journalConfigs';
+import { FOUR_TABLES_CONFIG } from '../../data/journalConfigs';
 import JournalBookCard from './components/JournalBookCard';
 import JournalLotInfoCard from './components/JournalLotInfoCard';
 import JournalRecordModal from './components/JournalRecordModal';
 import JournalExportModal from './components/JournalExportModal';
 import JournalCreateModal from './components/JournalCreateModal';
+import LegacyJournalImport from './components/LegacyJournalImport';
 
 // Utilities
 import { exportJournalPdf, printJournalHtml } from '../../utils/pdfExport';
@@ -36,23 +37,38 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
   const [infoForm] = Form.useForm();
 
   const tabsConfig = FOUR_TABLES_CONFIG;
-  const storageKey = `ebookfarm_books_v4_${journalType}`;
+  const legacyStorageKey = `ebookfarm_books_v4_${journalType}`;
+  const [hasLegacyData, setHasLegacyData] = useState(() => Boolean(localStorage.getItem(legacyStorageKey)));
+  const [legacyImportOpen, setLegacyImportOpen] = useState(false);
+
+  useEffect(() => {
+    setHasLegacyData(Boolean(localStorage.getItem(legacyStorageKey)));
+  }, [legacyStorageKey]);
+
+  const deleteLegacyData = () => {
+    try {
+      localStorage.removeItem(legacyStorageKey);
+      setHasLegacyData(false);
+      message.success('Đã xóa dữ liệu nhật ký cũ trên trình duyệt này.');
+    } catch {
+      message.error('Không xóa được dữ liệu cũ trên trình duyệt.');
+    }
+  };
 
   const categoryParam = useMemo(() => {
     const t = (journalType || '').toLowerCase();
+    if (t.startsWith('huuco')) {
+      if (t.includes('channuoi') || t.includes('chan-nuoi')) return 'huuco_channuoi';
+      if (t.includes('thuysan') || t.includes('thuy-san')) return 'huuco_thuysan';
+      return 'huuco_caytrong';
+    }
     if (t.includes('chan-nuoi') || t.includes('channuoi')) return 'channuoi';
     if (t.includes('thuy-san') || t.includes('thuysan')) return 'thuysan';
     return 'trongtrot';
   }, [journalType]);
 
   // State: List of Journal Books
-  const [books, setBooks] = useState(() => {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { }
-    }
-    return getInitialBooksForType(journalType);
-  });
+  const [books, setBooks] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [schemas, setSchemas] = useState([]);
@@ -71,66 +87,56 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
   const [editInfoVisible, setEditInfoVisible] = useState(false);
   const [exportModalVisible, setExportModalVisible] = useState(false);
   const [mapUploadVisible, setMapUploadVisible] = useState(false);
-  const [mapFileList, setMapFileList] = useState([]);
 
   // ── 1. Fetch from Database / Backend API ──────────────────────────────────
   const fetchBackendJournals = useCallback(async () => {
     setLoading(true);
     try {
       // 1. Fetch schemas for category
-      const schemaRes = await api.get(`/schemas?category=${categoryParam}`).catch(() => null);
-      const fetchedSchemas = schemaRes?.data?.data || [];
+      const schemaRes = await api.get(`/schemas?category=${categoryParam}`, { skipGlobalErrorMessage: true });
+      const fetchedSchemas = (schemaRes?.data?.data || []).filter(schema => schema.category === categoryParam);
       setSchemas(fetchedSchemas);
 
       // 2. Fetch journals for category
-      const res = await api.get(`/journals?category=${categoryParam}`).catch(() => null);
+      const res = await api.get(`/journals?category=${categoryParam}`, { skipGlobalErrorMessage: true });
       const rawJournals = res?.data?.data || [];
 
       if (rawJournals.length > 0) {
         const mapped = rawJournals.map(j => ({
           id: String(j._id),
           backendId: String(j._id),
+          legacyImportKey: j.legacyImportKey,
           schemaId: j.schemaId?._id || j.schemaId,
-          maNongHo: j.entries?.thong_tin_chung?.maNongHo || j.userId?.farmCode || 'BANHANG',
+          backendEntries: j.entries || {},
+          maNongHo: j.entries?.thong_tin_chung?.maNongHo || j.userId?.farmCode || '',
           hoTen: j.entries?.thong_tin_chung?.hoTen || j.userId?.fullname || j.userId?.username || 'Nông hộ',
           loaiSo: j.entries?.thong_tin_chung?.loaiSo || j.schemaId?.name || (categoryParam === 'channuoi' ? 'Bò thịt' : categoryParam === 'thuysan' ? 'Tôm thẻ chân trắng' : 'Sầu riêng'),
-          dienTich: j.entries?.thong_tin_chung?.dienTich || j.userId?.farmArea || '1.5 ha',
+          dienTich: j.entries?.thong_tin_chung?.dienTich || j.userId?.farmArea || '',
           ngayBatDau: j.entries?.thong_tin_chung?.ngayBatDau || dayjs(j.createdAt).format('DD/MM/YYYY'),
-          matDo: j.entries?.thong_tin_chung?.matDo || '100',
-          tongTuiPhoi: j.entries?.thong_tin_chung?.tongTuiPhoi || '100',
-          ngayBatDauDatTui: j.entries?.thong_tin_chung?.ngayBatDauDatTui || '1',
-          diaChi: j.entries?.thong_tin_chung?.diaChi || j.userId?.address || 'Thạch Hòa',
-          diaChiSanXuat: j.entries?.thong_tin_chung?.diaChiSanXuat || j.userId?.address || 'Thạch Hòa',
-          loSanXuat: j.entries?.thong_tin_chung?.loSanXuat || 'Lô 01',
-          tenCoSo: j.entries?.thong_tin_chung?.tenCoSo || j.userId?.organization || 'Cơ sở sản xuất VietGAP',
-          maSoThua: j.entries?.thong_tin_chung?.maSoThua || '01',
+          matDo: j.entries?.thong_tin_chung?.matDo || '',
+          tongTuiPhoi: j.entries?.thong_tin_chung?.tongTuiPhoi || '',
+          ngayBatDauDatTui: j.entries?.thong_tin_chung?.ngayBatDauDatTui || '',
+          diaChi: j.entries?.thong_tin_chung?.diaChi || j.userId?.address || '',
+          diaChiSanXuat: j.entries?.thong_tin_chung?.diaChiSanXuat || j.userId?.address || '',
+          loSanXuat: j.entries?.thong_tin_chung?.loSanXuat || '',
+          tenCoSo: j.entries?.thong_tin_chung?.tenCoSo || j.userId?.organization || '',
+          maSoThua: j.entries?.thong_tin_chung?.maSoThua || '',
           soDoVuon: j.entries?.soDoVuon || j.images?.[0]?.url || null,
+          soDoVuonName: j.entries?.soDoVuonName || '',
           tablesData: j.entries?.tablesData || { bieu_1: [], bieu_2: [], bieu_3: [], bieu_4: [] },
           status: j.status || 'Draft',
           qrCode: j.qrCode
         }));
         setBooks(mapped);
-        localStorage.setItem(storageKey, JSON.stringify(mapped));
       } else {
-        const saved = localStorage.getItem(storageKey);
-        if (saved) {
-          try {
-            setBooks(JSON.parse(saved));
-          } catch (e) {
-            setBooks(getInitialBooksForType(journalType));
-          }
-        } else {
-          const initial = getInitialBooksForType(journalType);
-          setBooks(initial);
-          localStorage.setItem(storageKey, JSON.stringify(initial));
-        }
+        setBooks([]);
       }
     } catch (err) {
-      console.error('Error fetching backend journals:', err);
+      message.error('Không tải được sổ từ máy chủ. Vui lòng kiểm tra kết nối và thử lại.');
     } finally {
       setLoading(false);
     }
-  }, [categoryParam, journalType, storageKey]);
+  }, [categoryParam]);
 
   // Sync books when journalType changes
   useEffect(() => {
@@ -138,14 +144,14 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
     fetchBackendJournals();
   }, [fetchBackendJournals]);
 
-  // Auto-save books to localStorage
-  useEffect(() => {
-    if (books && books.length > 0) {
-      localStorage.setItem(storageKey, JSON.stringify(books));
-    }
-  }, [books, storageKey]);
-
   const selectedBook = books.find(b => b.id === selectedBookId);
+
+  const persistBook = async (book, changes = {}) => {
+    if (!book?.backendId || book.backendId.startsWith('book-')) throw new Error('Sổ chưa được lưu trên máy chủ.');
+    const entries = { ...(book.backendEntries || {}), ...changes };
+    await api.put(`/journals/${book.backendId}`, { entries }, { skipGlobalErrorMessage: true });
+    return entries;
+  };
 
   // ── Book Handlers ─────────────────────────────────────────────────────────
 
@@ -153,25 +159,26 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
     try {
       const values = await createBookForm.validateFields();
       const matchedSchema = schemas.find(s => s.name?.toLowerCase().includes((values.loaiSo || '').toLowerCase())) || schemas[0];
+      if (!matchedSchema?._id) { message.error('Chưa có biểu mẫu phù hợp trên máy chủ.'); return; }
       
       const newBookInfo = {
-        maNongHo: values.maNongHo || user?.farmCode || 'BANHANG',
-        hoTen: values.hoTen || user?.fullname || user?.username || 'Trần Đức Anh Test',
+        maNongHo: values.maNongHo || user?.farmCode || '',
+        hoTen: values.hoTen || user?.fullname || user?.username || '',
         loaiSo: values.loaiSo || (categoryParam === 'channuoi' ? 'Bò thịt' : categoryParam === 'thuysan' ? 'Tôm thẻ chân trắng' : 'Sầu riêng'),
-        dienTich: values.dienTich || '1 ha',
-        matDo: values.matDo || '100',
-        tongTuiPhoi: values.tongTuiPhoi || '100',
-        ngayBatDauDatTui: values.ngayBatDauDatTui || '1',
+        dienTich: values.dienTich || '',
+        matDo: values.matDo || '',
+        tongTuiPhoi: values.tongTuiPhoi || '',
+        ngayBatDauDatTui: values.ngayBatDauDatTui || '',
         ngayBatDau: values.ngayBatDau ? dayjs(values.ngayBatDau).format('DD/MM/YYYY') : dayjs().format('DD/MM/YYYY'),
-        diaChi: values.diaChi || 'Thạch Hòa',
-        diaChiSanXuat: values.diaChiSanXuat || values.diaChi || 'Thạch Hòa',
-        loSanXuat: values.loSanXuat || 'Lô 01',
-        tenCoSo: values.tenCoSo || 'Cơ sở sản xuất VietGAP',
-        maSoThua: values.maSoThua || '01',
+        diaChi: values.diaChi || '',
+        diaChiSanXuat: values.diaChiSanXuat || values.diaChi || '',
+        loSanXuat: values.loSanXuat || '',
+        tenCoSo: values.tenCoSo || '',
+        maSoThua: values.maSoThua || '',
       };
 
       const payload = {
-        schemaId: matchedSchema?._id || '660000000000000000000001',
+        schemaId: matchedSchema._id,
         status: 'Draft',
         entries: {
           thong_tin_chung: newBookInfo,
@@ -179,20 +186,15 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
         }
       };
 
-      let createdId = 'book-' + Date.now();
-      try {
-        const res = await api.post('/journals', payload);
-        if (res?.data?.data?._id) {
-          createdId = String(res.data.data._id);
-        }
-      } catch (apiErr) {
-        console.warn('Backend journal creation fallback:', apiErr);
-      }
+      const res = await api.post('/journals', payload, { skipGlobalErrorMessage: true });
+      if (!res?.data?.data?._id) throw new Error('Máy chủ không trả về mã sổ.');
+      const createdId = String(res.data.data._id);
 
       const newBook = {
         id: createdId,
         backendId: createdId,
         schemaId: payload.schemaId,
+        backendEntries: payload.entries,
         ...newBookInfo,
         soDoVuon: null,
         tablesData: payload.entries.tablesData
@@ -203,7 +205,7 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
       createBookForm.resetFields();
       message.success('Đã tạo sổ nhật ký mới thành công!');
     } catch (e) {
-      message.error('Vui lòng điền các thông tin bắt buộc (*)');
+      if (!e.errorFields) message.error(e.response?.data?.message || 'Không tạo được sổ trên máy chủ.');
     }
   };
 
@@ -213,37 +215,44 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
       const updatedBook = books.find(b => b.id === selectedBookId);
       if (!updatedBook) return;
 
-      const merged = { ...updatedBook, ...values };
+      const info = { ...(updatedBook.backendEntries?.thong_tin_chung || {}), ...values };
+      const backendEntries = await persistBook(updatedBook, { thong_tin_chung: info });
+      const merged = { ...updatedBook, ...values, backendEntries };
       setBooks(prev => prev.map(b => b.id === selectedBookId ? merged : b));
-
-      // Sync to database if backendId is valid
-      if (updatedBook.backendId && !updatedBook.backendId.startsWith('book-')) {
-        api.put(`/journals/${updatedBook.backendId}`, {
-          entries: {
-            thong_tin_chung: values,
-            tablesData: updatedBook.tablesData
-          }
-        }).catch(err => console.warn('Sync update info err:', err));
-      }
 
       setEditInfoVisible(false);
       message.success('Đã cập nhật thông tin lô sản xuất!');
-    } catch (e) { }
+    } catch (e) { if (!e.errorFields) message.error(e.response?.data?.message || e.message || 'Không cập nhật được thông tin.'); }
   };
 
   const handleDeleteBook = async (bookId) => {
     const bookToDelete = books.find(b => b.id === bookId);
-    setBooks(prev => prev.filter(b => b.id !== bookId));
-    if (selectedBookId === bookId) setSelectedBookId(null);
-    if (bookToDelete?.backendId && !bookToDelete.backendId.startsWith('book-')) {
-      api.delete(`/journals/${bookToDelete.backendId}`).catch(err => console.warn('Backend delete err:', err));
-    }
-    message.success('Đã xóa sổ nhật ký!');
+    if (!bookToDelete?.backendId || bookToDelete.backendId.startsWith('book-')) { message.error('Sổ chưa được lưu trên máy chủ.'); return; }
+    try {
+      await api.delete(`/journals/${bookToDelete.backendId}`, { skipGlobalErrorMessage: true });
+      setBooks(prev => prev.filter(b => b.id !== bookId));
+      if (selectedBookId === bookId) setSelectedBookId(null);
+      message.success('Đã xóa sổ nhật ký!');
+    } catch (error) { message.error(error.response?.data?.message || 'Không xóa được sổ trên máy chủ.'); }
   };
 
-  const handleUpdateBookPhoto = (bookId, photoDataUrl) => {
-    setBooks(prev => prev.map(b => b.id === bookId ? { ...b, soDoVuon: photoDataUrl } : b));
-    message.success('Đã cập nhật ảnh sổ nhật ký!');
+  const handleUpdateBookPhoto = async (bookId, file) => {
+    const book = books.find(item => item.id === bookId);
+    if (!book) return;
+    if (file && (!file.type?.startsWith('image/') || file.size > 10 * 1024 * 1024)) { message.error('Chọn ảnh không quá 10 MB.'); return; }
+    try {
+      let url = null;
+      if (file) {
+        const data = new FormData();
+        data.append('file', file);
+        const response = await api.post('/upload/image', data, { skipGlobalErrorMessage: true });
+        url = response.data?.url;
+        if (!url) throw new Error('Không nhận được đường dẫn ảnh.');
+      }
+      const backendEntries = await persistBook(book, { soDoVuon: url, soDoVuonName: file?.name || null });
+      setBooks(prev => prev.map(item => item.id === bookId ? { ...item, soDoVuon: url, soDoVuonName: file?.name || null, backendEntries } : item));
+      message.success(file ? 'Đã lưu ảnh sơ đồ.' : 'Đã xóa sơ đồ.');
+    } catch (error) { message.error(error.response?.data?.message || error.message || 'Không lưu được ảnh sơ đồ.'); }
   };
 
   // ── Record Handlers ───────────────────────────────────────────────────────
@@ -290,58 +299,32 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
         }
       });
 
-      let updatedTablesData = null;
-      let targetBook = null;
-
-      setBooks(prev => prev.map(b => {
-        if (b.id !== selectedBookId) return b;
-        targetBook = b;
-        const prevTabRows = b.tablesData?.[activeTabKey] || [];
-        let newTabRows;
-        if (editingRecord) {
-          newTabRows = prevTabRows.map(r => r.id === editingRecord.id ? { ...formatted, id: editingRecord.id } : r);
-        } else {
-          newTabRows = [...prevTabRows, { ...formatted, id: Date.now().toString() }];
-        }
-        updatedTablesData = {
-          ...(b.tablesData || {}),
-          [activeTabKey]: newTabRows
-        };
-        return {
-          ...b,
-          tablesData: updatedTablesData
-        };
-      }));
-
-      // Sync to database
-      if (targetBook?.backendId && !targetBook.backendId.startsWith('book-') && updatedTablesData) {
-        api.put(`/journals/${targetBook.backendId}`, {
-          entries: {
-            thong_tin_chung: targetBook,
-            tablesData: updatedTablesData
-          }
-        }).catch(err => console.warn('Sync save record err:', err));
-      }
+      const targetBook = books.find(b => b.id === selectedBookId);
+      if (!targetBook) throw new Error('Không tìm thấy sổ nhật ký.');
+      const previousRows = targetBook.tablesData?.[activeTabKey] || [];
+      const newRows = editingRecord
+        ? previousRows.map(row => row.id === editingRecord.id ? { ...formatted, id: editingRecord.id } : row)
+        : [...previousRows, { ...formatted, id: `${Date.now()}-${Math.random().toString(36).slice(2)}` }];
+      const tablesData = { ...(targetBook.tablesData || {}), [activeTabKey]: newRows };
+      const backendEntries = await persistBook(targetBook, { tablesData });
+      setBooks(prev => prev.map(book => book.id === selectedBookId ? { ...book, tablesData, backendEntries } : book));
 
       message.success('Đã ghi nhật ký thành công!');
       setRecordModalVisible(false);
     } catch (e) {
-      message.error('Vui lòng điền đầy đủ các thông tin bắt buộc (*)');
+      if (!e.errorFields) message.error(e.response?.data?.message || e.message || 'Không lưu được bản ghi trên máy chủ.');
     }
   };
 
-  const handleDeleteRecord = (recordId) => {
-    setBooks(prev => prev.map(b => {
-      if (b.id !== selectedBookId) return b;
-      return {
-        ...b,
-        tablesData: {
-          ...(b.tablesData || {}),
-          [activeTabKey]: (b.tablesData?.[activeTabKey] || []).filter(r => r.id !== recordId)
-        }
-      };
-    }));
-    message.success('Đã xóa bản ghi!');
+  const handleDeleteRecord = async (recordId) => {
+    const book = books.find(item => item.id === selectedBookId);
+    if (!book) return;
+    const tablesData = { ...(book.tablesData || {}), [activeTabKey]: (book.tablesData?.[activeTabKey] || []).filter(row => row.id !== recordId) };
+    try {
+      const backendEntries = await persistBook(book, { tablesData });
+      setBooks(prev => prev.map(item => item.id === book.id ? { ...item, tablesData, backendEntries } : item));
+      message.success('Đã xóa bản ghi!');
+    } catch (error) { message.error(error.response?.data?.message || error.message || 'Không xóa được bản ghi.'); }
   };
 
   // ── Table Columns Definition ──────────────────────────────────────────────
@@ -417,6 +400,8 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
     return (
       <div className="min-h-screen bg-[#f8fafc] pb-16">
         <div className="max-w-[1500px] mx-auto px-4 md:px-8 pt-6">
+          {hasLegacyData && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="Có dữ liệu nhật ký cũ trên trình duyệt" description="Hãy xem và chọn các sổ thuộc về bạn để đồng bộ vào tài khoản hiện tại." action={<Space wrap><Button onClick={() => setLegacyImportOpen(true)}>Xem và đồng bộ</Button><Popconfirm title="Xóa dữ liệu nhật ký cũ trên trình duyệt?" description="Dữ liệu cũ chưa đồng bộ sẽ bị xóa khỏi trình duyệt này." okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={deleteLegacyData}><Button danger>Xóa dữ liệu cũ</Button></Popconfirm></Space>} />}
+          <LegacyJournalImport open={legacyImportOpen} onClose={() => setLegacyImportOpen(false)} storageKey={legacyStorageKey} schemas={schemas} books={books} onImported={fetchBackendJournals} />
 
           {/* Top Title & View Switch */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
@@ -511,6 +496,7 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
               <Table
                 dataSource={books}
                 rowKey="id"
+                scroll={{ x: 900 }}
                 columns={[
                   { title: 'STT', key: 'idx', width: 60, align: 'center', render: (_, __, i) => <span className="font-bold text-sm">{i + 1}</span> },
                   { title: 'Mã nông hộ / Họ tên', key: 'user', render: (_, r) => <span className="font-bold text-slate-800 text-sm md:text-base">{r.maNongHo} - {r.hoTen}</span> },
@@ -543,15 +529,12 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
                     )
                   }
                 ]}
-                pagination={{ pageSize: 10 }}
+                pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
                 className="premium-table-refined"
                 bordered
               />
             )}
 
-            <div className="flex justify-end mt-6">
-              <Pagination defaultCurrent={1} total={books.length} pageSize={6} size="small" />
-            </div>
           </Card>
 
         </div>
@@ -701,11 +684,7 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
               <Tooltip title="Làm mới bảng dữ liệu">
                 <Button
                   icon={<ReloadOutlined />}
-                  onClick={() => {
-                    const saved = localStorage.getItem(storageKey);
-                    if (saved) setBooks(JSON.parse(saved));
-                    message.success('Đã làm mới dữ liệu!');
-                  }}
+                  onClick={fetchBackendJournals}
                   className="rounded-xl h-11 w-11 p-0 text-slate-500 hover:text-emerald-600 hover:border-emerald-400"
                 />
               </Tooltip>
@@ -889,10 +868,7 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
                 <Popconfirm
                   title="Xóa sơ đồ vườn này?"
                   description="Bạn có thể tải lên sơ đồ mới bất cứ lúc nào."
-                  onConfirm={() => {
-                    setBooks(prev => prev.map(b => b.id === selectedBookId ? { ...b, soDoVuon: null, soDoVuonName: null } : b));
-                    message.success('Đã xóa sơ đồ vườn!');
-                  }}
+                  onConfirm={() => handleUpdateBookPhoto(selectedBookId, null)}
                   okText="Xóa"
                   cancelText="Hủy"
                   okButtonProps={{ danger: true }}
@@ -924,20 +900,8 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
               <div className="pt-2">
                 <Upload
                   showUploadList={false}
-                  beforeUpload={(file) => {
-                    if (file.type && file.type.startsWith('image/')) {
-                      const reader = new FileReader();
-                      reader.onload = (e) => {
-                        setBooks(prev => prev.map(b => b.id === selectedBookId ? { ...b, soDoVuon: e.target.result, soDoVuonName: file.name } : b));
-                        message.success('Đã thay đổi sơ đồ vườn trồng mới thành công!');
-                      };
-                      reader.readAsDataURL(file);
-                    } else {
-                      setBooks(prev => prev.map(b => b.id === selectedBookId ? { ...b, soDoVuon: file.name, soDoVuonName: file.name } : b));
-                      message.success('Đã cập nhật tệp sơ đồ!');
-                    }
-                    return false;
-                  }}
+                  accept="image/*"
+                  beforeUpload={(file) => { handleUpdateBookPhoto(selectedBookId, file); return Upload.LIST_IGNORE; }}
                 >
                   <Button icon={<FileImageOutlined />} className="rounded-xl font-bold text-xs h-9">
                     Tải lên sơ đồ khác thay thế
@@ -950,21 +914,9 @@ export default function StandardJournalForm({ journalType = 'vietgap-trong-trot'
               <Upload.Dragger
                 name="file"
                 multiple={false}
-                fileList={mapFileList}
-                beforeUpload={(file) => {
-                  if (file.type && file.type.startsWith('image/')) {
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
-                      setBooks(prev => prev.map(b => b.id === selectedBookId ? { ...b, soDoVuon: e.target.result, soDoVuonName: file.name } : b));
-                      message.success('Đã tải lên sơ đồ vườn trồng thành công!');
-                    };
-                    reader.readAsDataURL(file);
-                  } else {
-                    setBooks(prev => prev.map(b => b.id === selectedBookId ? { ...b, soDoVuon: file.name, soDoVuonName: file.name } : b));
-                    message.success('Đã tải lên sơ đồ vườn trồng thành công!');
-                  }
-                  return false;
-                }}
+                showUploadList={false}
+                accept="image/*"
+                beforeUpload={(file) => { handleUpdateBookPhoto(selectedBookId, file); return Upload.LIST_IGNORE; }}
                 className="rounded-2xl p-6 bg-slate-50 hover:bg-emerald-50/50 border-2 border-dashed border-emerald-300 transition-all cursor-pointer"
               >
                 <p className="text-5xl mb-3 text-emerald-600">🗺️</p>

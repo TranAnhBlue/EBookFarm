@@ -14,16 +14,19 @@ import { Feather } from '@expo/vector-icons';
 import api from '../api/api';
 
 export default function TraceDetailScreen({ route, navigation }) {
-  const { qrCode } = route.params;
+  const { qrCode, traceType = 'journal' } = route.params;
   const [journal, setJournal] = useState(null);
+  const [batch, setBatch] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchTraceData = async () => {
       try {
-        const res = await api.get(`/journals/qr/${qrCode}`);
+        const path = traceType === 'batch' ? `/batches/trace/${encodeURIComponent(qrCode)}` : `/journals/qr/${encodeURIComponent(qrCode)}`;
+        const res = await api.get(path);
         if (res.data?.success) {
-          setJournal(res.data.data);
+          if (traceType === 'batch') setBatch(res.data.data);
+          else setJournal(res.data.data);
         } else {
           Alert.alert('Lỗi', 'Không tìm thấy thông tin truy xuất.');
           navigation.goBack();
@@ -37,7 +40,7 @@ export default function TraceDetailScreen({ route, navigation }) {
     };
 
     fetchTraceData();
-  }, [navigation, qrCode]);
+  }, [navigation, qrCode, traceType]);
 
   const entrySummary = useMemo(() => {
     if (!journal?.schemaId?.tables) return [];
@@ -73,6 +76,38 @@ export default function TraceDetailScreen({ route, navigation }) {
     );
   }
 
+  if (traceType === 'batch' && batch) {
+    const product = batch.productId || {};
+    const producer = product.manufacturerId || {};
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}><Feather name="arrow-left" size={24} color="#1e293b" /></TouchableOpacity>
+          <Text style={styles.headerTitle}>Truy xuất lô sản xuất</Text><View style={{ width: 40 }} />
+        </View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{product.name || 'Lô sản xuất'}</Text>
+            {[
+              ['Mã truy xuất', batch.traceId], ['Mã lô', batch.batchCode],
+              ['Nhà sản xuất', producer.organization || producer.fullname || producer.username],
+              ['Ngày sản xuất', batch.productionDate && new Date(batch.productionDate).toLocaleDateString('vi-VN')],
+              ['Hạn sử dụng', batch.expiryDate && new Date(batch.expiryDate).toLocaleDateString('vi-VN')],
+              ['Số lượng', batch.quantity != null ? `${batch.quantity} ${batch.unit || ''}` : null],
+            ].map(([label, value]) => <View style={styles.infoRow} key={label}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value || 'Chưa cập nhật'}</Text></View>)}
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Nhật ký đã được duyệt</Text>
+            {(batch.farmJournalIds || []).filter(Boolean).length ? batch.farmJournalIds.filter(Boolean).map(item => (
+              <TouchableOpacity key={item._id} style={styles.infoRow} onPress={() => navigation.push('TraceDetail', { qrCode: item.qrCode, traceType: 'journal' })} disabled={!item.qrCode}>
+                <Text style={styles.infoLabel}>{item.schemaId?.name || 'Nhật ký sản xuất'}</Text><Text style={styles.infoValue}>{item.userId?.fullname || item.userId?.username || 'Nông dân'}</Text>
+              </TouchableOpacity>
+            )) : <Text style={styles.emptyText}>Chưa có nhật ký được duyệt.</Text>}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
   if (!journal) return null;
 
   const schema = journal.schemaId || {};

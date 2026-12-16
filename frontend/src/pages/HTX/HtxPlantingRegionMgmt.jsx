@@ -12,6 +12,8 @@ import api from '../../services/api';
 import PlantingRegionMapEditor from '../../components/PlantingRegionMapEditor';
 import { getRegionBounds, isMapPoint } from '../../lib/plantingRegionMap';
 import { searchAddress, getPlaceDetail, isExternalAbortError, reverseGeocode } from '../../utils/geocodingUtils';
+import { useAuthStore } from '../../store/authStore';
+import './HtxPlantingRegionMgmt.css';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -21,6 +23,7 @@ const STATUS_OPTIONS = [
   { label: 'Tạm dừng', value: 'Suspended', color: 'warning' },
   { label: 'Lưu trữ', value: 'Archived', color: 'default' },
 ];
+const STATUS_TRANSITIONS = { Draft: ['Draft', 'Active', 'Archived'], Active: ['Active', 'Suspended', 'Archived'], Suspended: ['Suspended', 'Active', 'Archived'], Archived: ['Archived', 'Draft'] };
 
 const WEATHER_CONDITIONS = {
   0: 'Trời quang', 1: 'Phần lớn quang đãng', 2: 'Nhiều mây', 3: 'U ám',
@@ -31,6 +34,8 @@ const WEATHER_CONDITIONS = {
   80: 'Mưa rào nhẹ', 81: 'Mưa rào vừa', 82: 'Mưa rào to', 85: 'Mưa tuyết nhẹ',
   86: 'Mưa tuyết to', 95: 'Dông bão', 96: 'Dông bão kèm mưa đá nhẹ', 99: 'Dông bão kèm mưa đá to',
 };
+
+const COORDINATES = /^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*[,;]\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*$/;
 
 function formatWeatherTime(value, timezone) {
   if (!value) return 'Chưa có dữ liệu';
@@ -63,6 +68,8 @@ const calculatePolygonAreaM2 = (coords = []) => {
 };
 
 export default function HtxPlantingRegionMgmt() {
+  const user = useAuthStore(state => state.user);
+  const canChangeStatus = ['ADMIN', 'HTX', 'HTX_DIRECTOR'].includes(String(user?.role || '').toUpperCase());
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST', 'DETAIL', 'CREATE', 'EDIT'
   const [regions, setRegions] = useState([]);
   const [regionsReady, setRegionsReady] = useState(false);
@@ -75,6 +82,8 @@ export default function HtxPlantingRegionMgmt() {
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [tablePage, setTablePage] = useState(1);
+  const [tablePageSize, setTablePageSize] = useState(20);
 
   const [selectedRegion, setSelectedRegion] = useState(null);
   const [boundaryPoints, setBoundaryPoints] = useState([]);
@@ -84,6 +93,7 @@ export default function HtxPlantingRegionMgmt() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [resolvingAddress, setResolvingAddress] = useState(false);
   const [mapLocation, setMapLocation] = useState(null);
   const detailRequest = useRef(null);
   const reverseRequest = useRef(null);
@@ -104,9 +114,9 @@ export default function HtxPlantingRegionMgmt() {
     } catch (error) {
       if (!signal?.aborted) {
         setLiveWeather(null);
-        setWeatherError(error.response?.status === 404
+        setWeatherError(error.response?.data?.message || (error.response?.status === 404
           ? 'Backend chưa có API thời tiết. Hãy khởi động lại backend rồi thử lại.'
-          : error.response?.data?.message || 'Không tải được thời tiết. Kiểm tra kết nối backend rồi thử lại.');
+          : 'Không tải được thời tiết. Kiểm tra kết nối backend rồi thử lại.'));
       }
     } finally {
       if (!signal?.aborted) setWeatherLoading(false);
@@ -169,27 +179,31 @@ export default function HtxPlantingRegionMgmt() {
     if (changed) setDirty(true);
     form.setFieldValue('areaM2', changed ? (points.length ? calculatePolygonAreaM2(points) : 0) : selectedRegion?.areaM2);
     reverseRequest.current?.abort();
-    if (changed && points.length >= 3 && !form.getFieldValue('address')) {
+    reverseRequest.current = null;
+    setResolvingAddress(false);
+    if (changed && points.length >= 3) {
       const controller = new AbortController();
       reverseRequest.current = controller;
-      const lat = points.reduce((sum, point) => sum + point.lat, 0) / points.length;
-      const lng = points.reduce((sum, point) => sum + point.lng, 0) / points.length;
+      setResolvingAddress(true);
+      const originalAddress = form.getFieldValue('address');
+      const lat = (Math.min(...points.map(point => point.lat)) + Math.max(...points.map(point => point.lat))) / 2;
+      const lng = (Math.min(...points.map(point => point.lng)) + Math.max(...points.map(point => point.lng))) / 2;
       reverseGeocode(lat, lng, { signal: controller.signal }).then(address => {
-        if (!controller.signal.aborted && address && !form.getFieldValue('address')) form.setFieldValue('address', address);
-      }).catch(() => {});
+        if (!controller.signal.aborted && address && form.getFieldValue('address') === originalAddress) form.setFieldValue('address', address);
+      }).catch(() => {}).finally(() => {
+        if (reverseRequest.current === controller) {
+          reverseRequest.current = null;
+          setResolvingAddress(false);
+        }
+      });
     }
   }, [form, selectedRegion]);
-
-  const searchAutoCompleteOptions = regions.flatMap(region => {
-    const point = isMapPoint(region.center) ? region.center : getRegionBounds(region)[0];
-    return point ? [{ value: `${region.code} - ${region.name}`, point }] : [];
-  });
 
   useEffect(() => {
     const query = searchTerm.trim();
     setAddressResults([]);
     setSearchError('');
-    if (viewMode === 'LIST' || query.length < 2) return undefined;
+    if (viewMode === 'LIST' || query.length < 2 || /^[\d+.,;\-\s]+$/.test(query)) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setSearching(true);
@@ -210,7 +224,6 @@ export default function HtxPlantingRegionMgmt() {
     setSearchTerm('');
     setAddressResults([]);
     detailRequest.current?.abort();
-    if (option.point) { setMapLocation({ ...option.point }); return; }
     const controller = new AbortController();
     detailRequest.current = controller;
     setSearching(true);
@@ -233,13 +246,25 @@ export default function HtxPlantingRegionMgmt() {
   const handleAddressSearch = async () => {
     const query = addressSearchQuery.trim();
     if (!query) return;
-    const match = searchAutoCompleteOptions.find(option => option.value.toLowerCase().includes(query.toLowerCase()));
-    if (match) {
-      handleSelectSearchOption(match.value, match);
+    const coordinates = query.match(COORDINATES);
+    if (coordinates) {
+      const point = { lat: Number(coordinates[1]), lng: Number(coordinates[2]) };
+      if (!isMapPoint(point)) {
+        message.warning('Tọa độ không hợp lệ: vĩ độ từ -90 đến 90, kinh độ từ -180 đến 180.');
+        return;
+      }
+      detailRequest.current?.abort();
+      setSearchTerm('');
+      setAddressResults([]);
+      setMapLocation(point);
+      return;
+    }
+    if (/^[\d+.,;\-\s]+$/.test(query)) {
+      message.warning('Nhập tọa độ theo dạng vĩ độ, kinh độ; ví dụ: 21.0285, 105.8542.');
       return;
     }
     if (query.length < 2) {
-      message.info('Nhập ít nhất 2 ký tự địa chỉ hoặc chọn một vùng đã có.');
+      message.info('Nhập ít nhất 2 ký tự địa chỉ.');
       return;
     }
     try {
@@ -265,6 +290,8 @@ export default function HtxPlantingRegionMgmt() {
   const openRegion = (mode, region = null) => {
     detailRequest.current?.abort();
     reverseRequest.current?.abort();
+    reverseRequest.current = null;
+    setResolvingAddress(false);
     form.resetFields();
     setSelectedRegion(region);
     setBoundaryPoints(region ? getRegionBounds(region) : []);
@@ -294,6 +321,11 @@ export default function HtxPlantingRegionMgmt() {
 
   const handleSaveRegion = async (values) => {
     if (viewMode !== 'CREATE' && (viewMode !== 'EDIT' || !selectedRegion)) return;
+    if (resolvingAddress) { message.info('Đang xác định địa chỉ từ ranh giới, vui lòng chờ.'); return; }
+    if (values.status === 'Active' && (!values.address?.trim() || !(values.areaM2 > 0) || boundaryPoints.length < 3)) {
+      message.warning('Để hoạt động, vùng cần có địa chỉ, ranh giới hợp lệ và diện tích lớn hơn 0.');
+      return;
+    }
     if (!regionsReady) { message.error('Không thể kiểm tra chồng lấn vì chưa tải được danh sách vùng trồng.'); return; }
     if (attachments.some(file => file.status === 'uploading' || file.status === 'error')) {
       message.warning('Hãy chờ tệp tải xong hoặc xóa tệp tải lỗi trước khi lưu.');
@@ -311,10 +343,18 @@ export default function HtxPlantingRegionMgmt() {
       message.success(viewMode === 'CREATE' ? 'Đã tạo vùng trồng.' : 'Đã cập nhật vùng trồng.');
       setDirty(false);
       if (viewMode === 'EDIT') {
-        setSelectedRegion(data.data);
+        const savedRegion = data.data;
+        const knownFarmers = [...farmers, ...(selectedRegion.farmerIds || []).filter(item => typeof item === 'object')];
+        setSelectedRegion({
+          ...savedRegion,
+          farmerIds: (savedRegion.farmerIds || []).map(item => {
+            if (typeof item === 'object') return item;
+            return knownFarmers.find(farmer => String(farmer._id) === String(item)) || { _id: item };
+          }),
+        });
         setBoundaryChanged(false);
-        setBoundaryPoints(getRegionBounds(data.data));
-        form.setFieldsValue({ name: data.data.name, address: data.data.address, areaM2: data.data.areaM2, description: data.data.description });
+        setBoundaryPoints(getRegionBounds(savedRegion));
+        setViewMode('DETAIL');
       } else setViewMode('LIST');
       await fetchRegions();
     } catch (error) {
@@ -383,7 +423,7 @@ export default function HtxPlantingRegionMgmt() {
       key: 'stt',
       width: 60,
       align: 'center',
-      render: (_, __, idx) => idx + 1
+      render: (_, __, idx) => (tablePage - 1) * tablePageSize + idx + 1
     },
     {
       title: 'Mã vùng trồng',
@@ -445,7 +485,7 @@ export default function HtxPlantingRegionMgmt() {
               onClick={() => handleOpenEdit(record)} 
             />
           </Tooltip>
-          <Popconfirm title="Xóa vùng đất này?" description="Các hộ đang liên kết sẽ bị gỡ khỏi vùng. Cân nhắc chuyển trạng thái sang Lưu trữ để giữ hồ sơ." onConfirm={() => handleDeleteRegion(record._id)} okText="Xóa" cancelText="Hủy">
+          <Popconfirm title="Xóa vùng đất này?" description="Vùng đã gắn hộ hoặc nhật ký không thể xóa. Có thể lưu trữ để giữ hồ sơ." onConfirm={() => handleDeleteRegion(record._id)} okText="Xóa" cancelText="Hủy">
             <Button type="text" danger icon={<StopOutlined style={{ fontSize: 16 }} />} />
           </Popconfirm>
         </Space>
@@ -454,11 +494,11 @@ export default function HtxPlantingRegionMgmt() {
   ];
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f8fafc', minHeight: '100vh' }}>
+    <div className="planting-region-page">
       {/* VIEW MODE 1: TABLE LIST VIEW */}
       {viewMode === 'LIST' && (
         <div>
-          <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
+          <Row justify="space-between" align="middle" gutter={[12, 12]} style={{ marginBottom: 16 }}>
             <Col>
               <Title level={3} style={{ margin: 0, color: '#15803d', display: 'flex', alignItems: 'center', gap: 10 }}>
                 <EnvironmentOutlined /> Quản lý vùng trồng
@@ -483,7 +523,7 @@ export default function HtxPlantingRegionMgmt() {
                   placeholder="Tìm theo mã, tên, địa chỉ..."
                   prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
                   value={searchKeyword}
-                  onChange={(e) => setSearchKeyword(e.target.value)}
+                  onChange={(e) => { setSearchKeyword(e.target.value); setTablePage(1); }}
                   allowClear
                   style={{ borderRadius: 8, height: 38 }}
                 />
@@ -491,7 +531,7 @@ export default function HtxPlantingRegionMgmt() {
               <Col xs={16} sm={8} md={6}>
                 <Select
                   value={statusFilter}
-                  onChange={setStatusFilter}
+                  onChange={(value) => { setStatusFilter(value); setTablePage(1); }}
                   style={{ width: '100%', borderRadius: 8, height: 38 }}
                   options={[
                     { label: 'Tất cả trạng thái', value: 'ALL' },
@@ -499,11 +539,13 @@ export default function HtxPlantingRegionMgmt() {
                   ]}
                 />
               </Col>
-              <Col xs={8} sm={6} md={4}>
+              <Col xs={24} sm={24} md={10}>
+                <Space wrap>
                 <Button icon={<SearchOutlined />} onClick={fetchRegions} style={{ borderRadius: 8, height: 38 }}>
                   Tìm kiếm
                 </Button>
-                <Button icon={<ReloadOutlined />} onClick={fetchRegions} style={{ borderRadius: 8, height: 38, marginLeft: 8 }} />
+                <Button icon={<ReloadOutlined />} onClick={fetchRegions} aria-label="Làm mới danh sách" style={{ borderRadius: 8, height: 38 }} />
+                </Space>
               </Col>
             </Row>
           </Card>
@@ -514,7 +556,8 @@ export default function HtxPlantingRegionMgmt() {
               dataSource={filteredRegions}
               rowKey="_id"
               loading={loading}
-              pagination={{ pageSize: 20, showSizeChanger: true }}
+              scroll={{ x: 920 }}
+              pagination={{ current: tablePage, pageSize: tablePageSize, showSizeChanger: true, onChange: (page, size) => { setTablePage(page); setTablePageSize(size); } }}
             />
           </Card>
         </div>
@@ -524,9 +567,9 @@ export default function HtxPlantingRegionMgmt() {
       {viewMode !== 'LIST' && (
         <div>
           {/* Top Header Navigation */}
-          <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
+          <Row justify="space-between" align="middle" gutter={[12, 12]} style={{ marginBottom: 16 }}>
             <Col>
-              <Space size="middle">
+              <Space size="middle" wrap>
                 <Button icon={<ArrowLeftOutlined />} onClick={handleBack} style={{ borderRadius: 8 }}>
                   Quay lại
                 </Button>
@@ -562,9 +605,9 @@ export default function HtxPlantingRegionMgmt() {
           </Row>
 
           {/* Form & GIS Map Content */}
-          <Row gutter={[20, 20]}>
+          <div className="planting-region-content">
             {/* Left Column: Form & Weather Card */}
-            <Col xs={24} lg={10}>
+            <div className="planting-region-details">
               {viewMode === 'DETAIL' ? (
                 <Card 
                   title={<span style={{ fontWeight: 'bold', fontSize: 16 }}>Thông tin vùng trồng</span>} 
@@ -601,14 +644,14 @@ export default function HtxPlantingRegionMgmt() {
                     bordered={false} 
                     style={{ borderRadius: 12, marginBottom: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
                   >
-                    <Form.Item name="code" label="Mã vùng trồng" rules={[{ required: true, message: 'Nhập mã vùng trồng!' }]}>
+                    <Form.Item name="code" label="Mã vùng trồng" rules={[{ required: true, whitespace: true, message: 'Nhập mã vùng trồng!' }]}>
                       <Input placeholder="e.g. MSVT-TQ-001" style={{ borderRadius: 8 }} />
                     </Form.Item>
-                    <Form.Item name="name" label="Tên vùng trồng" rules={[{ required: true, message: 'Nhập tên vùng trồng!' }]}>
+                    <Form.Item name="name" label="Tên vùng trồng" rules={[{ required: true, whitespace: true, message: 'Nhập tên vùng trồng!' }]}>
                       <Input placeholder="e.g. Lô Sầu Riêng Nguyễn Văn Mạnh" style={{ borderRadius: 8 }} />
                     </Form.Item>
 
-                    <Form.Item name="address" label="Địa chỉ">
+                    <Form.Item name="address" label="Địa chỉ" extra={resolvingAddress ? 'Đang xác định địa chỉ từ ranh giới...' : undefined}>
                       <Input placeholder="e.g. Thôn Tân Tiến, Xã Đam Rông 3" style={{ borderRadius: 8 }} />
                     </Form.Item>
 
@@ -616,7 +659,9 @@ export default function HtxPlantingRegionMgmt() {
                       <InputNumber min={0} precision={2} readOnly={Boolean(boundaryPoints.length)} style={{ width: '100%' }} />
                     </Form.Item>
 
-                    <Form.Item name="status" label="Trạng thái"><Select options={STATUS_OPTIONS} /></Form.Item>
+                    <Form.Item name="status" label="Trạng thái" extra="Bản nháp có thể thiếu thông tin. Hoạt động cần địa chỉ và ranh giới; vùng lưu trữ phải khôi phục về bản nháp để chỉnh sửa. Chỉ giám đốc HTX hoặc quản trị viên đổi trạng thái.">
+                      <Select disabled={viewMode === 'CREATE' || !canChangeStatus} options={STATUS_OPTIONS.filter(option => (STATUS_TRANSITIONS[selectedRegion?.status || 'Draft'] || ['Draft']).includes(option.value))} />
+                    </Form.Item>
                     <Form.Item name="cropName" label="Cây trồng"><Input /></Form.Item>
                     <Form.Item name="standard" label="Tiêu chuẩn"><Input placeholder="Ví dụ: VietGAP" /></Form.Item>
                     <Form.Item name="farmerIds" label="Hộ canh tác" extra={!farmersLoaded ? 'Không tải được danh sách hộ; liên kết hiện có sẽ được giữ nguyên.' : 'Mỗi hộ chỉ được gán một vùng trồng.'}>
@@ -678,19 +723,19 @@ export default function HtxPlantingRegionMgmt() {
                   <Tag color="default">Open-Meteo</Tag>
                 </div>
               </Card>
-            </Col>
+            </div>
 
-            <Col xs={24} lg={14}>
+            <div className="planting-region-map">
               <Card 
                 title={<span style={{ fontWeight: 'bold', fontSize: 16 }}>Chỉnh sửa bản đồ ranh giới</span>}
                 bordered={false}
                 style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
               >
                 <div style={{ marginBottom: 12 }}>
-                  <Row gutter={8} align="middle">
-                    <Col flex="auto">
+                  <Row gutter={[8, 8]} align="middle">
+                    <Col flex="auto" style={{ minWidth: 200 }}>
                       <AutoComplete
-                        options={[...searchAutoCompleteOptions.filter(option => option.value.toLowerCase().includes(addressSearchQuery.toLowerCase())), ...addressResults.map(result => ({ value: result.label, label: result.label, placeId: result.place_id }))]}
+                        options={addressResults.map(result => ({ value: result.label, label: result.label, placeId: result.place_id }))}
                         onSelect={handleSelectSearchOption}
                         value={addressSearchQuery}
                         onChange={setAddressSearchQuery}
@@ -699,7 +744,7 @@ export default function HtxPlantingRegionMgmt() {
                       >
                         <Input
                           prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-                          placeholder="Tìm theo mã, tên vùng hoặc địa chỉ..."
+                          placeholder="Tìm địa chỉ hoặc nhập tọa độ: 21.0285, 105.8542"
                           onPressEnter={handleAddressSearch}
                           style={{ borderRadius: 8, height: 38 }}
                         />
@@ -729,7 +774,7 @@ export default function HtxPlantingRegionMgmt() {
                   {searchError && <Text type="danger">{searchError}</Text>}
 
                   <div style={{ marginTop: 6, fontSize: 12, color: '#64748b', background: '#f1f5f9', padding: '6px 12px', borderRadius: 6 }}>
-                    {viewMode === 'EDIT' && getRegionBounds(selectedRegion).length ? 'Kéo các điểm trên đường ranh giới để chỉnh sửa; kéo điểm giữa cạnh để thêm đỉnh. Các vùng khác hiển thị bằng nét đứt.' : 'Tìm địa chỉ hoặc dùng GPS để di chuyển bản đồ; nhấp công cụ vẽ và nhấp lại đỉnh đầu để khép kín vùng.'}
+                    {boundaryPoints.length ? 'Kéo các điểm trên đường ranh giới để chỉnh sửa; kéo điểm giữa cạnh để thêm đỉnh. Dùng nút Xóa ranh giới nếu muốn vẽ lại.' : 'Tìm địa chỉ hoặc dùng GPS để di chuyển bản đồ; nhấp công cụ vẽ và nhấp lại đỉnh đầu để khép kín vùng.'}
                   </div>
                 </div>
 
@@ -742,8 +787,8 @@ export default function HtxPlantingRegionMgmt() {
                   location={mapLocation}
                 />
               </Card>
-            </Col>
-          </Row>
+            </div>
+          </div>
         </div>
       )}
       <Modal title="Hồ sơ kiểm tra vùng trồng" open={Boolean(dossier)} onCancel={() => setDossier(null)} footer={<Button onClick={() => setDossier(null)}>Đóng</Button>}>

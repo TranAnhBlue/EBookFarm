@@ -263,7 +263,7 @@ const HtxSupplyMgmt = () => {
           <Input 
             placeholder="Tìm theo tên nông dân..." 
             prefix={<SearchOutlined className="text-gray-400" />} 
-            className="w-72 h-10 rounded-xl border-gray-200"
+            className="w-72 max-w-full h-10 rounded-xl border-gray-200"
             allowClear
             onChange={e => setSearchText(e.target.value)}
           />
@@ -288,6 +288,7 @@ const HtxSupplyMgmt = () => {
           dataSource={filteredRequests} 
           rowKey="_id"
           loading={loading}
+          scroll={{ x: 900 }}
           className="premium-table"
           pagination={{ 
             pageSize: 10,

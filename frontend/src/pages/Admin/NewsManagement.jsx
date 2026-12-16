@@ -368,6 +368,7 @@ const NewsManagement = () => {
             <Card className="rounded-2xl shadow-sm border-gray-100">
                 <Table
                     columns={columns}
+                    scroll={{ x: 900 }}
                     dataSource={filteredAndSortedNews}
                     loading={isLoading}
                     rowKey="_id"

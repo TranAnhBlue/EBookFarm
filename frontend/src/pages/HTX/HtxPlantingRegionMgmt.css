@@ -1,0 +1,48 @@
+.planting-region-page {
+  container-type: inline-size;
+  min-width: 0;
+  min-height: calc(100vh - 144px);
+  padding: clamp(0px, 1vw, 12px);
+  background: #f8fafc;
+}
+
+.planting-region-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.planting-region-details,
+.planting-region-map {
+  min-width: 0;
+}
+
+.planting-region-page .ant-card .ant-card-body {
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.planting-region-page .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.planting-region-page .ant-table-wrapper {
+  max-width: 100%;
+}
+
+.planting-region-page .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 850px) {
+  .planting-region-content {
+    grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr);
+  }
+}
+
+@container (max-width: 600px) {
+  .planting-region-page .ant-typography h3,
+  .planting-region-page h3.ant-typography {
+    font-size: 20px;
+  }
+}

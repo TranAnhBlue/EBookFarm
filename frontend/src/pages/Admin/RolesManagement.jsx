@@ -130,6 +130,7 @@ const RolesManagement = () => {
         </div>
         <Table 
           columns={roleColumns} 
+          scroll={{ x: 700 }}
           dataSource={rolesData} 
           pagination={false} 
           className="premium-table"

@@ -97,6 +97,12 @@ userSchema.methods.getResetPasswordToken = function() {
 userSchema.set('toJSON', {
   transform: (doc, ret) => {
     delete ret.password;
+    delete ret.resetPasswordToken;
+    delete ret.resetPasswordExpire;
+    if (ret.portalCredentials) {
+      delete ret.portalCredentials.apiKey;
+      delete ret.portalCredentials.apiSecret;
+    }
     return ret;
   }
 });

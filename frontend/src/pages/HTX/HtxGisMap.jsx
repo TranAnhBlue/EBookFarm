@@ -80,7 +80,7 @@ export default function HtxGisMap() {
   const totalHa = regions.reduce((sum, region) => sum + (region.areaM2 || 0), 0) / 10000;
 
   return (
-    <div style={{ padding: 24, background: '#f8fafc', minHeight: '100vh' }}>
+    <div style={{ padding: 'clamp(0px, 1vw, 12px)', background: '#f8fafc', minHeight: 'calc(100vh - 144px)' }}>
       <Row justify="space-between" align="middle" gutter={[12, 12]} style={{ marginBottom: 20 }}>
         <Col><Typography.Title level={2} style={{ margin: 0 }}>Bản đồ vùng trồng</Typography.Title></Col>
         <Col><Button icon={<SyncOutlined />} loading={loading} onClick={() => loadRegions()}>Làm mới</Button></Col>
@@ -96,7 +96,7 @@ export default function HtxGisMap() {
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={17}>
           <Card title="Ranh giới và vị trí">
-            <div ref={element} aria-label="Bản đồ các vùng trồng" style={{ height: 520, borderRadius: 8, zIndex: 0 }} />
+            <div ref={element} aria-label="Bản đồ các vùng trồng" style={{ height: 'clamp(340px, 55vh, 520px)', borderRadius: 8, zIndex: 0 }} />
           </Card>
         </Col>
         <Col xs={24} lg={7}>

@@ -278,6 +278,7 @@ const HtxPortalSettings = () => {
               dataSource={syncHistory} 
               rowKey="_id"
               loading={historyLoading}
+              scroll={{ x: 760 }}
               pagination={{ pageSize: 8 }}
               className="premium-table-refined"
               locale={{ emptyText: <div className="py-20 text-center"><Empty description="Chưa có dữ liệu đồng bộ" /></div> }}

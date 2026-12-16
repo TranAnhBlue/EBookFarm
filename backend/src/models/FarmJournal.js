@@ -5,6 +5,7 @@ const farmJournalSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   schemaId: { type: mongoose.Schema.Types.ObjectId, ref: 'FormSchema', required: true },
   htxJournalId: { type: mongoose.Schema.Types.ObjectId, ref: 'HtxJournal' },
+  legacyImportKey: { type: String, maxlength: 256 },
   batchId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductionBatch' },
   qrCode: { type: String, default: () => uuidv4(), unique: true },
   entries: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -58,6 +59,8 @@ const farmJournalSchema = new mongoose.Schema({
   brandAuthorizedAt: { type: Date },
   brandAuthorizedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
+
+farmJournalSchema.index({ userId: 1, legacyImportKey: 1 }, { unique: true, partialFilterExpression: { legacyImportKey: { $type: 'string' } } });
 
 const FarmJournal = mongoose.model('FarmJournal', farmJournalSchema);
 module.exports = FarmJournal;

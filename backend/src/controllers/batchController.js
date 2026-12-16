@@ -7,6 +7,14 @@ const QRCode = require('qrcode');
 const { syncBatchToPortal } = require('../utils/nationalPortalService');
 const { createLog } = require('./logController');
 const { createNotification } = require('./notificationController');
+const { isAdminRole, isHtxRole, getHtxOwnerId } = require('../utils/roles');
+
+const batchScope = user => {
+  if (isAdminRole(user.role)) return {};
+  if (!isHtxRole(user.role)) return null;
+  const owner = getHtxOwnerId(user);
+  return { createdBy: owner?._id || owner };
+};
 
 /**
  * HTX tạo lô sản xuất mới
@@ -32,6 +40,9 @@ const createBatch = async (req, res) => {
     let farmJournalIds = [];
     if (htxJournalId) {
       const htxJournal = await HtxJournal.findById(htxJournalId);
+      if (!htxJournal || (role !== 'ADMIN' && String(htxJournal.htxId) !== String(req.user._id))) {
+        return res.status(403).json({ success: false, message: 'Sổ HTX không thuộc quyền quản lý của bạn.' });
+      }
       if (htxJournal) {
         farmJournalIds = htxJournal.farmers
           .filter(f => f.farmJournalId)
@@ -86,14 +97,8 @@ const createBatch = async (req, res) => {
  */
 const getBatches = async (req, res) => {
   try {
-    const role = req.user.role?.toUpperCase();
-    let filter = {};
-
-    const isHtxDirector = role === 'HTX' || role === 'HTX_DIRECTOR';
-    if (isHtxDirector) {
-      // Chỉ lấy lô của HTX này (qua sản phẩm thuộc HTX)
-      filter.createdBy = req.user._id;
-    }
+    const filter = batchScope(req.user);
+    if (!filter) return res.status(403).json({ success: false, message: 'Bạn không có quyền xem danh sách lô.' });
 
     const batches = await ProductionBatch.find(filter)
       .populate('productId', 'name gtin category images')
@@ -112,7 +117,9 @@ const getBatches = async (req, res) => {
  */
 const getBatchById = async (req, res) => {
   try {
-    const batch = await ProductionBatch.findById(req.params.id)
+    const scope = batchScope(req.user);
+    if (!scope) return res.status(403).json({ success: false, message: 'Bạn không có quyền xem lô sản xuất.' });
+    const batch = await ProductionBatch.findOne({ _id: req.params.id, ...scope })
       .populate('productId')
       .populate('htxJournalId', 'name description status schemaId')
       .populate({
@@ -169,7 +176,9 @@ const getBatchByTraceId = async (req, res) => {
  */
 const syncBatchToNationalPortal = async (req, res) => {
   try {
-    const batch = await ProductionBatch.findById(req.params.id);
+    const scope = batchScope(req.user);
+    if (!scope) return res.status(403).json({ success: false, message: 'Bạn không có quyền đồng bộ lô.' });
+    const batch = await ProductionBatch.findOne({ _id: req.params.id, ...scope });
     if (!batch) return res.status(404).json({ success: false, message: 'Không tìm thấy lô sản xuất.' });
 
     const role = req.user.role?.toUpperCase();
@@ -264,6 +273,10 @@ const syncBatchToNationalPortal = async (req, res) => {
  */
 const getBatchSyncHistory = async (req, res) => {
   try {
+    const scope = batchScope(req.user);
+    if (!scope) return res.status(403).json({ success: false, message: 'Bạn không có quyền xem lịch sử lô.' });
+    const batch = await ProductionBatch.findOne({ _id: req.params.id, ...scope }).select('_id');
+    if (!batch) return res.status(404).json({ success: false, message: 'Không tìm thấy lô sản xuất.' });
     const SyncLog = require('../models/SyncLog');
     const logs = await SyncLog.find({ 
       entityId: req.params.id, 

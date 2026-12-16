@@ -3,12 +3,30 @@ const User = require('../models/User');
 const HtxManagementRecord = require('../models/HtxManagementRecord');
 const FarmJournal = require('../models/FarmJournal');
 const ProductionBatch = require('../models/ProductionBatch');
+const HtxJournal = require('../models/HtxJournal');
+const DailyJournalEntry = require('../models/DailyJournalEntry');
 const { createLog } = require('./logController');
 const { ROLES, normalizeRole, isAdminRole, isHtxRole, getHtxOwnerId } = require('../utils/roles');
 const { validatePreHarvestInterval } = require('../utils/journalCompliance');
 const { readBoundary, overlapsBoundary } = require('../utils/plantingRegionGeometry');
 const { getCurrentWeather } = require('../services/plantingRegionWeather');
 const { randomUUID } = require('crypto');
+const { validateRegionPolicy } = require('../utils/plantingRegionPolicy');
+
+const canChangeRegionStatus = role => isAdminRole(role) || normalizeRole(role) === ROLES.HTX_DIRECTOR;
+
+async function regionUsage(region) {
+  const linkedUsers = await User.find({ $or: [{ plantingRegionId: region._id }, { _id: { $in: region.farmerIds || [] } }] }).select('_id');
+  const ids = linkedUsers.map(user => user._id);
+  const htxUsers = await User.find({ $or: [{ htxId: region.htxId }, { _id: region.htxId }] }).select('_id');
+  const [journal, activeJournal, assignment, daily] = await Promise.all([
+    FarmJournal.exists({ userId: { $in: ids } }),
+    FarmJournal.exists({ userId: { $in: ids }, status: { $in: ['Draft', 'Submitted'] } }),
+    HtxJournal.exists({ htxId: region.htxId, status: 'Active', 'farmers.farmerId': { $in: ids } }),
+    region.code ? DailyJournalEntry.exists({ parcelCode: region.code, userId: { $in: htxUsers.map(user => user._id) } }) : null,
+  ]);
+  return { hasFarmers: ids.length > 0 || (region.farmerIds || []).length > 0, hasJournal: Boolean(journal || daily), hasActiveJournal: Boolean(activeJournal || assignment) };
+}
 
 const canManageRegions = (role) => {
   const normalized = normalizeRole(role);
@@ -130,12 +148,13 @@ const savePlantingRegion = async (req, res) => {
       if (assigned) return res.status(409).json({ success: false, message: `Hộ ${assigned.fullname || assigned.username} đã được gán vùng trồng khác.` });
     }
 
+    let boundaryChanged = false;
     if (Object.hasOwn(req.body, 'boundary')) {
       const geometry = readBoundary(req.body.boundary);
       if (!geometry) return res.status(400).json({ success: false, message: 'Ranh giới phải có ít nhất ba đỉnh hợp lệ và không được tự cắt.' });
 
       if (geometry.shape) {
-        const boundaryChanged = geometry.boundary.length !== existing?.boundary?.length || geometry.boundary.some((point, index) => (
+        boundaryChanged = geometry.boundary.length !== existing?.boundary?.length || geometry.boundary.some((point, index) => (
           point.lat !== existing.boundary[index].lat || point.lng !== existing.boundary[index].lng
         ));
         if (boundaryChanged) {
@@ -147,19 +166,37 @@ const savePlantingRegion = async (req, res) => {
         payload.areaM2 = geometry.areaM2;
         payload.center = geometry.center;
       } else {
+        boundaryChanged = Boolean(existing?.boundary?.length);
         if (!Object.hasOwn(payload, 'areaM2')) payload.areaM2 = 0;
         payload.center = null;
       }
       payload.boundary = geometry.boundary;
     }
 
-    if (!payload.center && Object.hasOwn(req.body, 'center')) payload.center = req.body.center;
+    if (!Object.hasOwn(req.body, 'boundary') && existing?.boundary?.length >= 3) {
+      const existingGeometry = readBoundary(existing.boundary.map(point => ({ lat: point.lat, lng: point.lng })));
+      if (!existingGeometry?.shape) return res.status(400).json({ success: false, message: 'Ranh giới hiện tại không hợp lệ. Hãy chỉnh sửa lại trước khi lưu.' });
+      payload.areaM2 = existingGeometry.areaM2;
+      payload.center = existingGeometry.center;
+    } else if (!payload.center && Object.hasOwn(req.body, 'center') && !payload.boundary?.length) payload.center = req.body.center;
     if (Object.hasOwn(payload, 'areaM2') && (typeof payload.areaM2 !== 'number' || !Number.isFinite(payload.areaM2) || payload.areaM2 < 0)) {
       return res.status(400).json({ success: false, message: 'Diện tích phải là số không âm.' });
     }
     if (payload.center != null && (!Number.isFinite(payload.center?.lat) || !Number.isFinite(payload.center?.lng)
         || Math.abs(payload.center.lat) > 90 || Math.abs(payload.center.lng) > 180)) {
       return res.status(400).json({ success: false, message: 'Tọa độ tâm vùng trồng không hợp lệ.' });
+    }
+
+    const effective = { code: payload.code ?? existing?.code, name: payload.name ?? existing?.name, address: payload.address ?? existing?.address, areaM2: payload.areaM2 ?? existing?.areaM2, boundary: payload.boundary ?? existing?.boundary ?? [], status: payload.status ?? existing?.status ?? 'Draft' };
+    const policyError = validateRegionPolicy(existing, effective, canChangeRegionStatus(req.user.role));
+    if (policyError) return res.status(400).json({ success: false, message: policyError });
+    if (existing && (boundaryChanged || effective.status !== existing.status || (payload.code && payload.code !== existing.code) || payload.farmerIds)) {
+      const usage = await regionUsage(existing);
+      if (usage.hasActiveJournal && (boundaryChanged || ['Suspended', 'Archived'].includes(effective.status) && effective.status !== existing.status)) {
+        return res.status(409).json({ success: false, message: 'Vùng đang gắn với nhật ký hoặc phân công canh tác còn hoạt động; không thể đổi ranh giới, tạm dừng hoặc lưu trữ.' });
+      }
+      if (payload.code && payload.code !== existing.code && (usage.hasFarmers || usage.hasJournal)) return res.status(409).json({ success: false, message: 'Không thể đổi mã vùng đã gắn hộ hoặc nhật ký.' });
+      if (payload.farmerIds && usage.hasJournal && (existing.farmerIds || []).some(id => !payload.farmerIds.some(next => String(next) === String(id)))) return res.status(409).json({ success: false, message: 'Không thể gỡ hộ khỏi vùng đã có nhật ký liên quan.' });
     }
 
     const region = scope
@@ -181,7 +218,7 @@ const savePlantingRegion = async (req, res) => {
     await createLog(req.user._id, req.params.id ? 'Cập nhật vùng trồng' : 'Tạo vùng trồng', region._id, 'PlantingRegion', {
       code: region.code,
       name: region.name,
-    });
+    }).catch(error => console.error('Không ghi được lịch sử vùng trồng:', error.message));
 
     res.status(req.params.id ? 200 : 201).json({ success: true, data: region });
   } catch (error) {
@@ -196,15 +233,21 @@ const deletePlantingRegion = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Bạn không có quyền xóa hồ sơ vùng trồng.' });
     }
 
-    const region = await PlantingRegion.findOneAndDelete({ ...getScopedRegionFilter(req), _id: req.params.id });
+    const scope = { ...getScopedRegionFilter(req), _id: req.params.id };
+    const region = await PlantingRegion.findOne(scope);
     if (!region) return res.status(404).json({ success: false, message: 'Không tìm thấy vùng trồng.' });
+
+    const usage = await regionUsage(region);
+    if (usage.hasFarmers || usage.hasJournal || usage.hasActiveJournal) return res.status(409).json({ success: false, message: 'Không thể xóa vùng đã gắn hộ hoặc nhật ký. Hãy lưu trữ để giữ hồ sơ.' });
+    await PlantingRegion.findOneAndDelete(scope);
 
     await User.updateMany(
       { plantingRegionId: region._id },
       { $unset: { plantingRegionId: '', plantingRegionCode: '', farmCoordinates: '' } }
     );
 
-    await createLog(req.user._id, 'Xóa vùng trồng', region._id, 'PlantingRegion', { code: region.code });
+    await createLog(req.user._id, 'Xóa vùng trồng', region._id, 'PlantingRegion', { code: region.code })
+      .catch(error => console.error('Không ghi được lịch sử xóa vùng trồng:', error.message));
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

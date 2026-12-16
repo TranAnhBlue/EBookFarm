@@ -258,6 +258,7 @@ const HtxInventoryMgmt = () => {
                     dataSource={items} 
                     loading={loading}
                     rowKey="_id"
+                    scroll={{ x: 800 }}
                     className="premium-table-refined"
                     pagination={{ pageSize: 10 }}
                   />
@@ -277,6 +278,7 @@ const HtxInventoryMgmt = () => {
                     dataSource={transactions} 
                     loading={loading}
                     rowKey="_id"
+                    scroll={{ x: 800 }}
                     className="premium-table-refined"
                     pagination={{ pageSize: 10 }}
                   />

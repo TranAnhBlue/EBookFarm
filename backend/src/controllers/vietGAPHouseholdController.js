@@ -3,6 +3,13 @@
  */
 
 const VietGAPHousehold = require('../models/VietGAPHousehold');
+const { isAdminRole, isHtxRole, getHtxOwnerId } = require('../utils/roles');
+
+const householdScope = (user, requestedHtxId) => {
+  if (isAdminRole(user.role)) return requestedHtxId ? { htxId: requestedHtxId } : {};
+  const owner = isHtxRole(user.role) ? getHtxOwnerId(user) : user.htxId;
+  return owner ? { htxId: owner._id || owner } : { _id: null };
+};
 
 // @desc    Lấy danh sách hộ sản xuất
 // @route   GET /api/vietgap-households
@@ -10,15 +17,7 @@ const VietGAPHousehold = require('../models/VietGAPHousehold');
 exports.getHouseholds = async (req, res) => {
   try {
     const { htxId, trangThai, search, page = 1, limit = 100 } = req.query;
-    const query = {};
-
-    // Filter by HTX
-    if (htxId) {
-      query.htxId = htxId;
-    } else if (req.user.role.includes('HTX')) {
-      // Nếu user là HTX, chỉ xem hộ của mình
-      query.htxId = req.user._id;
-    }
+    const query = householdScope(req.user, htxId);
 
     // Filter by status
     if (trangThai) {
@@ -69,14 +68,7 @@ exports.getHouseholds = async (req, res) => {
 exports.getHouseholdsForDropdown = async (req, res) => {
   try {
     const { htxId } = req.query;
-    const query = { trangThai: 'Hoạt động' };
-
-    // Filter by HTX
-    if (htxId) {
-      query.htxId = htxId;
-    } else if (req.user.role.includes('HTX')) {
-      query.htxId = req.user._id;
-    }
+    const query = { ...householdScope(req.user, htxId), trangThai: 'Hoạt động' };
 
     const households = await VietGAPHousehold.find(query)
       .select('tenHo maSoNongHo dienTich thon xuDong')
@@ -108,8 +100,8 @@ exports.createHousehold = async (req, res) => {
     };
 
     // Nếu là HTX tạo, tự động gán htxId
-    if (req.user.role.includes('HTX')) {
-      householdData.htxId = req.user._id;
+    if (isHtxRole(req.user.role)) {
+      householdData.htxId = getHtxOwnerId(req.user);
       householdData.htxName = req.user.fullname || req.user.organization;
     }
 
@@ -141,7 +133,7 @@ exports.createHousehold = async (req, res) => {
 // @access  Private (HTX, Admin)
 exports.updateHousehold = async (req, res) => {
   try {
-    const household = await VietGAPHousehold.findById(req.params.id);
+    const household = await VietGAPHousehold.findOne({ _id: req.params.id, ...householdScope(req.user) });
 
     if (!household) {
       return res.status(404).json({
@@ -151,17 +143,13 @@ exports.updateHousehold = async (req, res) => {
     }
 
     // Check permission
-    if (req.user.role.includes('HTX') && household.htxId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Bạn không có quyền cập nhật hộ này'
-      });
-    }
+    const update = { ...req.body };
+    if (!isAdminRole(req.user.role)) { delete update.htxId; delete update.htxName; }
 
     const updatedHousehold = await VietGAPHousehold.findByIdAndUpdate(
       req.params.id,
       {
-        ...req.body,
+        ...update,
         updatedBy: req.user._id
       },
       { new: true, runValidators: true }
@@ -187,7 +175,7 @@ exports.updateHousehold = async (req, res) => {
 // @access  Private (HTX, Admin)
 exports.deleteHousehold = async (req, res) => {
   try {
-    const household = await VietGAPHousehold.findById(req.params.id);
+    const household = await VietGAPHousehold.findOne({ _id: req.params.id, ...householdScope(req.user) });
 
     if (!household) {
       return res.status(404).json({
@@ -197,13 +185,6 @@ exports.deleteHousehold = async (req, res) => {
     }
 
     // Check permission
-    if (req.user.role.includes('HTX') && household.htxId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Bạn không có quyền xóa hộ này'
-      });
-    }
-
     // Soft delete
     household.trangThai = 'Đã xóa';
     household.updatedBy = req.user._id;
@@ -228,7 +209,7 @@ exports.deleteHousehold = async (req, res) => {
 // @access  Private
 exports.getHouseholdById = async (req, res) => {
   try {
-    const household = await VietGAPHousehold.findById(req.params.id)
+    const household = await VietGAPHousehold.findOne({ _id: req.params.id, ...householdScope(req.user) })
       .populate('htxId', 'fullname organization')
       .populate('createdBy', 'fullname')
       .populate('updatedBy', 'fullname');
@@ -282,8 +263,8 @@ exports.importHouseholds = async (req, res) => {
         };
         
         // Nếu là HTX, tự động gán htxId
-        if (req.user.role.includes('HTX')) {
-          data.htxId = req.user._id;
+        if (isHtxRole(req.user.role)) {
+          data.htxId = getHtxOwnerId(req.user);
           data.htxName = req.user.fullname || req.user.organization;
         }
         

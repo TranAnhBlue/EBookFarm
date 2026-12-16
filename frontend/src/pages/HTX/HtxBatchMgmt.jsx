@@ -430,6 +430,7 @@ const HtxBatchMgmt = () => {
             <Table
               dataSource={selectedBatch.farmJournalIds || []}
               rowKey="_id"
+              scroll={{ x: 650 }}
               pagination={false}
               size="small"
               className="premium-table-refined"

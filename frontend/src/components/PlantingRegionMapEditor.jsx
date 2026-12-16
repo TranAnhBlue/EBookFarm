@@ -83,15 +83,17 @@ export default function PlantingRegionMapEditor({ region, regions, editable, onB
       map.pm.setLang('vi', geomanVi, 'en');
       map.pm.setGlobalOptions({ allowSelfIntersection: false, removeLayerBelowMinVertexCount: false, snappable: true, snapDistance: 20 });
       map.pm.addControls({
-        position: 'topleft', drawPolygon: !initialBoundary.length, editMode: false,
+        position: 'topleft', drawPolygon: true, editMode: false,
         drawMarker: false, drawCircleMarker: false, drawPolyline: false,
         drawRectangle: false, drawCircle: false, drawText: false, dragMode: false,
         cutPolygon: false, removalMode: false, rotateMode: false,
       });
       map.pm.setPathOptions(EDIT_STYLE);
+      map.pm.Toolbar.setButtonDisabled('drawPolygon', Boolean(polygon));
       map.on('pm:create', ({ layer }) => {
         installPolygon(layer);
         reportBoundary();
+        map.pm.Toolbar.setButtonDisabled('drawPolygon', Boolean(polygon));
       });
     }
 
@@ -111,8 +113,11 @@ export default function PlantingRegionMapEditor({ region, regions, editable, onB
       reset(restore) {
         map.pm.disableDraw();
         map.pm.disableGlobalEditMode();
+        reverting = true;
+        polygon?.pm?.disable();
         current.clearLayers();
         polygon = null;
+        reverting = false;
         lastValid = restore ? initialBoundary.map(({ lat, lng }) => ({ lat, lng })) : [];
         setOverlapError('');
         if (restore && region) {
@@ -120,8 +125,10 @@ export default function PlantingRegionMapEditor({ region, regions, editable, onB
           if (initialBoundary.length) installPolygon(restored);
           else if (restored) current.addLayer(restored);
           if (restored) fitRegionLayers(map, current);
+          map.pm.Toolbar.setButtonDisabled('drawPolygon', Boolean(polygon));
           onBoundaryChange(initialBoundary, false);
         } else {
+          map.pm.Toolbar.setButtonDisabled('drawPolygon', false);
           reportBoundary();
         }
       },
@@ -149,10 +156,10 @@ export default function PlantingRegionMapEditor({ region, regions, editable, onB
       {tileStatus === 'fallback' && <Alert type="warning" showIcon message="Không tải được bản đồ đường, đang thử ảnh vệ tinh." style={{ marginBottom: 12 }} />}
       {tileStatus === 'error' && <Alert type="error" showIcon message="Không tải được nền bản đồ" description="Kiểm tra kết nối đến OpenStreetMap và Esri, sau đó tải lại trang. Các ranh giới vẫn có thể được hiển thị nếu đã có dữ liệu." style={{ marginBottom: 12 }} />}
       {overlapError && <Alert type="error" showIcon message={overlapError} style={{ marginBottom: 12 }} />}
-      <div ref={element} aria-label="Bản đồ ranh giới vùng trồng" style={{ height: 480, borderRadius: 8, zIndex: 0 }} />
+      <div ref={element} aria-label="Bản đồ ranh giới vùng trồng" style={{ height: 'clamp(340px, 52vh, 480px)', borderRadius: 8, zIndex: 0 }} />
       {editable && (
         <Space wrap style={{ marginTop: 12 }}>
-          {(!region || !getRegionBounds(region).length) && <Button onClick={() => editor.current?.reset(false)}>Xóa ranh giới</Button>}
+          <Button danger onClick={() => editor.current?.reset(false)}>Xóa ranh giới</Button>
           {region && <Button onClick={() => editor.current?.reset(true)}>Khôi phục ranh giới</Button>}
         </Space>
       )}

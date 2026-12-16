@@ -304,7 +304,7 @@ const FarmerSupplyMgmt = () => {
           <Title level={3} className="!mb-1">Xin Cấp Vật Tư</Title>
           <Paragraph className="text-gray-400">Gửi yêu cầu hỗ trợ vật tư nông nghiệp tới Hợp tác xã</Paragraph>
         </div>
-        <Space size={12}>
+        <Space size={12} wrap>
           <Button 
             size="large"
             icon={<ShoppingCartOutlined />}
@@ -374,7 +374,7 @@ const FarmerSupplyMgmt = () => {
         <Col xs={24} lg={16}>
           <Card 
             title={
-              <div className="flex justify-between items-center w-full">
+              <div className="flex flex-wrap gap-2 justify-between items-center w-full">
                 <Space><HistoryOutlined className="text-green-600" /><Text strong>Lịch sử yêu cầu</Text></Space>
                 <Select 
                   placeholder="Lọc trạng thái" 
@@ -397,6 +397,7 @@ const FarmerSupplyMgmt = () => {
               dataSource={filteredRequests} 
               rowKey="_id"
               loading={loading}
+              scroll={{ x: 760 }}
               className="premium-table"
               locale={{ emptyText: <Empty description="Bạn chưa có yêu cầu nào" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
               pagination={{ 

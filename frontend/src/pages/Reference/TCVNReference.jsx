@@ -102,6 +102,7 @@ const TCVNReference = () => {
             <Card className="shadow-lg border-gray-100 rounded-3xl overflow-hidden p-0" bodyStyle={{ padding: 0 }}>
                 <Table
                     columns={columns}
+                    scroll={{ x: 800 }}
                     dataSource={tcvns}
                     rowKey="_id"
                     loading={isLoading}

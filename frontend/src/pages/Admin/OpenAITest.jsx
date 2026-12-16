@@ -155,10 +155,7 @@ const OpenAITest = () => {
                             <Text strong>API Key:</Text>
                             <br />
                             <Text code>
-                                {process.env.REACT_APP_OPENAI_API_KEY ? 
-                                    `${process.env.REACT_APP_OPENAI_API_KEY.substring(0, 10)}...` : 
-                                    'Cấu hình trong backend/.env'
-                                }
+                                Cấu hình trong backend/.env
                             </Text>
                         </div>
 

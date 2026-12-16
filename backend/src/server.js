@@ -36,6 +36,7 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
 }));
+app.use('/api/journals', express.json({ limit: '5mb' }));
 app.use(express.json());
 
 // Middleware to ensure DB connection for each request
@@ -88,6 +89,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/schemas', formSchemaRoutes);
 app.use('/api/journals', journalRoutes);
+app.use('/api/daily-journals', require('./routes/dailyJournalRoutes'));
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/logs', logRoutes);
 app.use('/api/agri-models', agriModelRoutes);

@@ -2,6 +2,14 @@ const Product = require('../models/Product');
 const User = require('../models/User');
 const { registerProductToPortal } = require('../utils/nationalPortalService');
 const { createLog } = require('./logController');
+const { isAdminRole, isHtxRole, getHtxOwnerId } = require('../utils/roles');
+
+const productScope = user => {
+  if (isAdminRole(user.role)) return {};
+  if (!isHtxRole(user.role)) return null;
+  const owner = getHtxOwnerId(user);
+  return { manufacturerId: owner?._id || owner };
+};
 
 /**
  * HTX tạo sản phẩm mới
@@ -43,8 +51,8 @@ const createProduct = async (req, res) => {
  */
 const getProducts = async (req, res) => {
   try {
-    const role = req.user.role?.toUpperCase();
-    const filter = role === 'ADMIN' ? {} : { manufacturerId: req.user._id };
+    const filter = productScope(req.user);
+    if (!filter) return res.status(403).json({ success: false, message: 'Bạn không có quyền xem sản phẩm.' });
 
     const products = await Product.find(filter)
       .populate('manufacturerId', 'fullname username organization')
@@ -62,7 +70,9 @@ const getProducts = async (req, res) => {
  */
 const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id)
+    const scope = productScope(req.user);
+    if (!scope) return res.status(403).json({ success: false, message: 'Bạn không có quyền xem sản phẩm.' });
+    const product = await Product.findOne({ _id: req.params.id, ...scope })
       .populate('manufacturerId', 'fullname username organization province ward address phone')
       .populate('schemaId', 'name category tables');
 
@@ -106,7 +116,10 @@ const updateProduct = async (req, res) => {
  */
 const registerProductToNationalPortal = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const role = req.user.role?.toUpperCase();
+    if (!['ADMIN', 'HTX', 'HTX_DIRECTOR'].includes(role)) return res.status(403).json({ success: false, message: 'Bạn không có quyền đăng ký sản phẩm.' });
+    const scope = productScope(req.user);
+    const product = await Product.findOne({ _id: req.params.id, ...scope });
     if (!product) return res.status(404).json({ success: false, message: 'Không tìm thấy sản phẩm.' });
 
     // Lấy thông tin HTX (người sở hữu sản phẩm)

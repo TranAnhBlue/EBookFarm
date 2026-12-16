@@ -241,6 +241,7 @@ const ChatStats = () => {
             <Card title="👥 Thống kê theo cấp độ người dùng" className="mb-6">
                 <Table
                     dataSource={stats?.byLevel || []}
+                    scroll={{ x: 650 }}
                     columns={levelColumns}
                     rowKey="_id"
                     pagination={false}

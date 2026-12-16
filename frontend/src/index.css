@@ -137,14 +137,14 @@ html, body {
   padding: 14px 16px !important;
 }
 
-.premium-table-refined .ant-table-tbody > tr > td {
+.premium-table-refined .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
   padding: 14px 16px !important;
   border-bottom: 1px solid #f1f5f9 !important;
   font-size: 15px !important;
   color: #1e293b !important;
 }
 
-.premium-table-refined .ant-table-tbody > tr:hover > td {
+.premium-table-refined .ant-table-tbody > tr:not(.ant-table-measure-row):hover > td {
   background: #f0fdf4 !important;
 }
 

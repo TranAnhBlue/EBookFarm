@@ -310,6 +310,7 @@ const FarmerInventory = () => {
                   dataSource={filteredData} 
                   rowKey="_id" 
                   loading={isInvLoading}
+                  scroll={{ x: 760 }}
                   pagination={{ pageSize: 10 }}
                   className="premium-table-refined"
                 />
@@ -326,6 +327,7 @@ const FarmerInventory = () => {
                   dataSource={transactions} 
                   rowKey="_id" 
                   loading={isTransLoading}
+                  scroll={{ x: 760 }}
                   pagination={{ pageSize: 10 }}
                   className="premium-table-refined"
                 />

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Badge, Progress, message } from 'antd';
+import { Badge, Progress, message, Popconfirm } from 'antd';
 import { CheckOutlined, DeleteOutlined, DownloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
@@ -204,8 +204,21 @@ export default function FarmerDailyJournal() {
   const [parcel, setParcel] = useState(null);
   const [logs, setLogs] = useState([]);
   const [sending, setSending] = useState(false);
+  const [logsLoading, setLogsLoading] = useState(true);
   const [checklist, setChecklist] = useState(DEFAULT_CHECKLIST);
   const noteRef = useRef(null);
+
+  const formatEntry = (entry) => {
+    const activity = ACTIVITIES.find(item => item.key === entry.actKey) || ACTIVITIES[0];
+    const created = dayjs(entry.createdAt);
+    return {
+      ...entry, id: entry._id, emoji: activity.emoji, actLabel: activity.label,
+      actColor: activity.color, actBg: activity.bg, actBorder: activity.border,
+      time: created.format('HH:mm'), date: created.format('ddd DD/MM'),
+      safeDate: entry.phi ? created.add(entry.phi, 'day').format('DD/MM/YYYY') : null,
+      farmer: user?.fullname || user?.name || 'Nông dân',
+    };
+  };
 
   const donePct = Math.round((checklist.filter(c => c.done).length / checklist.length) * 100);
 
@@ -216,33 +229,40 @@ export default function FarmerDailyJournal() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/daily-journals', { signal: controller.signal, skipGlobalErrorMessage: true })
+      .then(res => { if (!controller.signal.aborted) setLogs((res.data?.data || []).map(formatEntry)); })
+      .catch(() => { if (!controller.signal.aborted) message.error('Không tải được lịch sử nhật ký.'); })
+      .finally(() => { if (!controller.signal.aborted) setLogsLoading(false); });
+    return () => controller.abort();
+  }, [user?._id]);
+
   const actConfig = ACTIVITIES.find(a => a.key === selAct);
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!selAct) return;
     if (!selOpt) { alert('Vui lòng chọn công việc cụ thể!'); return; }
 
-    const log = {
-      id: Date.now(),
-      actKey: selAct, emoji: actConfig.emoji,
-      actLabel: actConfig.label, actColor: actConfig.color,
-      actBg: actConfig.bg, actBorder: actConfig.border,
-      parcelCode: parcel?.code || user?.plantingRegionCode || '—',
-      content: selOpt.label, sub: selOpt.sub || '',
-      note: note.trim(),
-      phi: selOpt.phi || null,
-      safeDate: selOpt.phi ? dayjs().add(selOpt.phi, 'day').format('DD/MM/YYYY') : null,
-      time: dayjs().format('HH:mm'), date: dayjs().format('ddd DD/MM'),
-      farmer: user?.fullname || user?.name || 'Nông dân',
-    };
-
-    setLogs(prev => [log, ...prev]);
     setSending(true);
-    setSelOpt(null);
-    setNote('');
-    setSelAct(null);
-    setTimeout(() => setSending(false), 700);
-    setTab('timeline');
+    try {
+      const { data } = await api.post('/daily-journals', { actKey: selAct, content: selOpt.label, sub: selOpt.sub || '', note: note.trim(), phi: selOpt.phi || null }, { skipGlobalErrorMessage: true });
+      setLogs(prev => [formatEntry(data.data), ...prev]);
+      setSelOpt(null);
+      setNote('');
+      setSelAct(null);
+      setTab('timeline');
+      message.success('Đã lưu nhật ký.');
+    } catch (error) { message.error(error.response?.data?.message || 'Không lưu được nhật ký.'); }
+    finally { setSending(false); }
+  };
+
+  const handleDeleteLog = async (id) => {
+    try {
+      await api.delete(`/daily-journals/${id}`, { skipGlobalErrorMessage: true });
+      setLogs(prev => prev.filter(log => log.id !== id));
+      message.success('Đã xóa nhật ký.');
+    } catch (error) { message.error(error.response?.data?.message || 'Không xóa được nhật ký.'); }
   };
 
   const handleExport = () => {
@@ -294,9 +314,9 @@ export default function FarmerDailyJournal() {
           {/* Stats row */}
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
             {[
-              { val: logs.length, label: 'Đã ghi hôm nay' },
+              { val: logs.filter(l => dayjs(l.createdAt).isSame(dayjs(), 'day')).length, label: 'Đã ghi hôm nay' },
               { val: `${donePct}%`, label: 'Checklist xong' },
-              { val: logs.filter(l => l.phi).length, label: 'Thuốc đang cách ly' },
+              { val: logs.filter(l => l.phi && dayjs(l.createdAt).add(l.phi, 'day').isAfter(dayjs(), 'day')).length, label: 'Thuốc đang cách ly' },
             ].map((s, i) => (
               <div key={i} style={{ flex: 1, background: 'rgba(255,255,255,0.12)',
                 borderRadius: 12, padding: '10px 12px', textAlign: 'center',
@@ -403,10 +423,10 @@ export default function FarmerDailyJournal() {
               <button
                 style={s.sendBtn(selOpt ? actConfig.color : '#94a3b8')}
                 onClick={handleSend}
-                disabled={!selOpt}
+                disabled={!selOpt || sending || logsLoading}
                 onMouseDown={e => { e.currentTarget.style.transform = 'scale(0.97)'; }}
                 onMouseUp={e => { e.currentTarget.style.transform = 'scale(1)'; }}>
-                {sending ? '✅ Đã ghi!' : `✅ Ghi vào nhật ký — ${selOpt?.label || 'chọn công việc'}`}
+                {sending ? 'Đang lưu...' : `✅ Ghi vào nhật ký — ${selOpt?.label || 'chọn công việc'}`}
               </button>
             </div>
           )}
@@ -425,7 +445,7 @@ export default function FarmerDailyJournal() {
       {/* ═══════════ TAB: LỊCH SỬ ═══════════ */}
       {tab === 'timeline' && (
         <div style={s.section}>
-          {logs.length === 0 ? (
+          {logsLoading ? <div style={{ textAlign: 'center', padding: 32 }}>Đang tải nhật ký...</div> : logs.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 0', color: '#94a3b8' }}>
               <div style={{ fontSize: 60 }}>📖</div>
               <div style={{ fontSize: 16, fontWeight: 600, marginTop: 14, color: '#64748b' }}>Chưa có nhật ký hôm nay</div>
@@ -444,7 +464,7 @@ export default function FarmerDailyJournal() {
               <div style={{ textAlign: 'center', marginBottom: 16 }}>
                 <span style={{ background: '#e2e8f0', borderRadius: 20, padding: '4px 16px',
                   fontSize: 12, color: '#475569', fontWeight: 600 }}>
-                  📅 {dayjs().format('dddd, DD/MM/YYYY')}
+                  📅 Lịch sử ghi chép
                 </span>
               </div>
               {/* Vertical line */}
@@ -461,7 +481,7 @@ export default function FarmerDailyJournal() {
                             background: log.actColor + '1a', borderRadius: 8, padding: '2px 8px' }}>
                             {log.actLabel}
                           </span>
-                          <span style={{ fontSize: 12, color: '#64748b' }}>🕐 {log.time}</span>
+                          <span style={{ fontSize: 12, color: '#64748b' }}>🕐 {log.time} · {log.date}</span>
                         </div>
                         <div style={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>{log.content}</div>
                         <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{log.sub}</div>
@@ -483,12 +503,13 @@ export default function FarmerDailyJournal() {
                           📍 {log.parcelCode}
                         </div>
                       </div>
+                      <Popconfirm title="Xóa bản ghi nhật ký này?" onConfirm={() => handleDeleteLog(log.id)} okText="Xóa" cancelText="Hủy">
                       <button
-                        onClick={() => setLogs(prev => prev.filter(l => l.id !== log.id))}
                         style={{ background: 'none', border: 'none', cursor: 'pointer',
                           color: '#cbd5e1', padding: 4, fontSize: 16 }}>
                         🗑️
                       </button>
+                      </Popconfirm>
                     </div>
                   </div>
                 </div>

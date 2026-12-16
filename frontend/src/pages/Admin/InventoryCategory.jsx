@@ -165,6 +165,7 @@ const InventoryCategory = () => {
 
         <Table
           columns={columns}
+          scroll={{ x: 700 }}
           dataSource={filteredData}
           rowKey="_id"
           loading={isLoading}

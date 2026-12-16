@@ -224,6 +224,7 @@ const AdminInventory = () => {
 
         <Table
           columns={columns}
+          scroll={{ x: 800 }}
           dataSource={filteredData}
           rowKey="_id"
           loading={isLoading}

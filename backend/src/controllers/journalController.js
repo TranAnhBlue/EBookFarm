@@ -1,7 +1,7 @@
 const FarmJournal = require('../models/FarmJournal');
 const { createLog } = require('./logController');
 const { createNotification } = require('./notificationController');
-const { ROLES, isAdminRole, isHtxRole, getHtxOwnerId } = require('../utils/roles');
+const { ROLES, isAdminRole, isHtxRole, canManageHtxJournals, getHtxOwnerId } = require('../utils/roles');
 const { notifyHtxRoles } = require('../utils/notificationHelpers');
 const { validateJournalAgainstApprovedInputs } = require('../utils/journalCompliance');
 
@@ -24,9 +24,28 @@ const notifyHtxAboutPersonalJournalSubmission = async (journal, farmer) => {
 
 const createJournal = async (req, res) => {
   try {
+    const status = req.body.status || 'Draft';
+    const legacyImportKey = req.body.legacyImportKey;
+    if (legacyImportKey !== undefined && (typeof legacyImportKey !== 'string' || !legacyImportKey.trim() || legacyImportKey.length > 256 || status !== 'Draft')) {
+      return res.status(400).json({ success: false, message: 'Mã đồng bộ dữ liệu cũ không hợp lệ.' });
+    }
+    if (legacyImportKey) {
+      await FarmJournal.init();
+      const existing = await FarmJournal.findOne({ userId: req.user._id, legacyImportKey });
+      if (existing) return res.status(200).json({ success: true, data: existing, alreadyImported: true });
+    }
+    if (!['Draft', 'Submitted'].includes(status)) {
+      return res.status(403).json({ success: false, message: 'Nhật ký mới chỉ được tạo ở trạng thái bản nháp hoặc gửi duyệt.' });
+    }
     const journal = new FarmJournal({
-      ...req.body,
+      schemaId: req.body.schemaId,
+      entries: req.body.entries,
+      images: req.body.images,
+      documents: req.body.documents,
+      certifications: req.body.certifications,
+      status,
       userId: req.user._id,
+      legacyImportKey,
     });
 
     // Calculate initial progress
@@ -69,7 +88,7 @@ const createJournal = async (req, res) => {
     }
 
     const createdJournal = await journal.save();
-    
+    try {
     // Log action
     await createLog(req.user._id, 'Tạo nhật ký sản xuất', createdJournal._id, 'FarmJournal', {
       qrCode: createdJournal.qrCode,
@@ -94,9 +113,16 @@ const createJournal = async (req, res) => {
     if (createdJournal.status === 'Submitted') {
       await notifyHtxAboutPersonalJournalSubmission(createdJournal, req.user);
     }
+    } catch (notificationError) {
+      console.error('Không ghi được nhật ký hoạt động hoặc gửi thông báo:', notificationError.message);
+    }
     
     res.status(201).json({ success: true, data: createdJournal });
   } catch (error) {
+    if (error.code === 11000 && req.body.legacyImportKey) {
+      const existing = await FarmJournal.findOne({ userId: req.user._id, legacyImportKey: req.body.legacyImportKey });
+      if (existing) return res.status(200).json({ success: true, data: existing, alreadyImported: true });
+    }
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -171,6 +197,12 @@ const updateJournal = async (req, res) => {
           }
           if (!hasAccess) {
               return res.status(403).json({ success: false, message: 'Not authorized' });
+          }
+
+          if (req.body.status && req.body.status !== journal.status && !isAdminRole(req.user.role)) {
+              const ownerSubmitting = journal.userId.toString() === req.user._id.toString() && journal.status === 'Draft' && req.body.status === 'Submitted';
+              const htxReviewing = canManageHtxJournals(req.user.role) && journal.status === 'Submitted' && ['Verified', 'Draft'].includes(req.body.status);
+              if (!ownerSubmitting && !htxReviewing) return res.status(403).json({ success: false, message: 'Bạn không có quyền chuyển trạng thái nhật ký này.' });
           }
 
           // DATA IMMUTABILITY & STATUS ENFORCEMENT

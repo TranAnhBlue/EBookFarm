@@ -317,6 +317,7 @@ const SystemLogs = () => {
         {/* Table */}
         <Table
           columns={columns}
+          scroll={{ x: 1000 }}
           dataSource={filteredLogs}
           rowKey="_id"
           loading={isLoading}

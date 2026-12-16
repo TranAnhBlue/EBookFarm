@@ -478,6 +478,7 @@ const FormBuilder = () => {
 
       <Table
         dataSource={filteredSchemas}
+        scroll={{ x: 800 }}
         columns={columns}
         rowKey="_id"
         loading={isLoading}
@@ -672,6 +673,7 @@ const FormBuilder = () => {
                 >
                   <Table 
                     dataSource={table.fields}
+                    scroll={{ x: 700 }}
                     pagination={false}
                     size="small"
                     rowKey="name"

@@ -3,13 +3,14 @@ const router = express.Router();
 const { protect } = require('../middlewares/authMiddleware');
 const {
   getInventory,
+  getPublicInventory,
   addItem,
   distributeItem,
   consumeItem,
   getTransactions
 } = require('../controllers/inventoryController');
 
-router.get('/items/public', getInventory); // Publicly accessible for tracing
+router.get('/items/public', getPublicInventory); // Public names for tracing, without stock or owner data
 router.use(protect);
 
 router.get('/', getInventory);

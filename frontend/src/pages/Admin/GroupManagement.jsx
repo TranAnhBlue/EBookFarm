@@ -192,6 +192,7 @@ const GroupManagement = () => {
 
         <Table
           columns={columns}
+          scroll={{ x: 850 }}
           dataSource={filteredData}
           rowKey="_id"
           loading={isLoading}

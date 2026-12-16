@@ -186,7 +186,7 @@ const HtxJournalApproval = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-700">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-start gap-3">
         <div className="flex flex-col">
           <Title level={2} className="!mb-0 tracking-tight">Phê Duyệt Nhật Ký</Title>
           <Text className="text-gray-400 font-medium">Danh sách nhật ký nông dân đã gửi duyệt, bao gồm sổ HTX giao và sổ nông dân tự tạo trong HTX</Text>
@@ -206,7 +206,7 @@ const HtxJournalApproval = () => {
             placeholder="Tìm theo tên nông dân, SĐT..."
             prefix={<SearchOutlined className="text-gray-400" />}
             onChange={e => setSearchText(e.target.value)}
-            className="w-80 h-10 rounded-xl"
+            className="w-80 max-w-full h-10 rounded-xl"
             allowClear
           />
           <Select
@@ -214,7 +214,7 @@ const HtxJournalApproval = () => {
             allowClear
             showSearch
             optionFilterProp="children"
-            style={{ width: 280 }}
+            style={{ width: 280, maxWidth: '100%' }}
             onChange={setFilterJournal}
             className="h-10"
           >
@@ -244,6 +244,7 @@ const HtxJournalApproval = () => {
           dataSource={filteredData}
           rowKey={record => `${record.journalId}-${record.farmerId?._id}`}
           loading={loading}
+          scroll={{ x: 900 }}
           pagination={{ 
             pageSize: 10,
             showSizeChanger: true,

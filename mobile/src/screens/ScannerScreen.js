@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Button, TextInput, Alert, SafeAreaView } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';
 import { Feather } from '@expo/vector-icons';
+import { parseTraceCode } from '../utils/traceCode';
 
 export default function ScannerScreen({ navigation }) {
   const [hasPermission, setHasPermission] = useState(null);
@@ -23,14 +24,10 @@ export default function ScannerScreen({ navigation }) {
     
     // Giả sử mã QR là link như ebookfarm.vn/trace/QR_CODE_12345
     // Ta bóc tách QR code thực tế
-    let qrCode = data;
-    if (data.includes('/trace/')) {
-      const parts = data.split('/trace/');
-      qrCode = parts[parts.length - 1];
-    }
+    const result = parseTraceCode(data);
     
-    Alert.alert('Thành công', `Đã tìm thấy mã: ${qrCode}`);
-    navigation.navigate('TraceDetail', { qrCode });
+    Alert.alert('Thành công', `Đã tìm thấy mã: ${result.qrCode}`);
+    navigation.navigate('TraceDetail', result);
     
     // Reset scanner after 2 seconds
     setTimeout(() => setScanned(false), 2000);
@@ -41,7 +38,7 @@ export default function ScannerScreen({ navigation }) {
       Alert.alert('Lỗi', 'Vui lòng nhập mã QR giả lập để test!');
       return;
     }
-    navigation.navigate('TraceDetail', { qrCode: simulatedCode.trim() });
+    navigation.navigate('TraceDetail', parseTraceCode(simulatedCode));
   };
 
   if (hasPermission === null) {

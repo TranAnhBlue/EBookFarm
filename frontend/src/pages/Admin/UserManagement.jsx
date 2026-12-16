@@ -273,6 +273,7 @@ const UserManagement = () => {
 
         <Table
           columns={columns}
+          scroll={{ x: 1000 }}
           dataSource={filteredData}
           rowKey="_id"
           loading={isLoading}

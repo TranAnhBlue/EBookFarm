@@ -1,11 +1,11 @@
 const JournalHistory = require('../models/JournalHistory');
 const FarmJournal = require('../models/FarmJournal');
 const FormSchema = require('../models/FormSchema');
-const { ROLES, normalizeRole, isAdminRole } = require('../utils/roles');
+const { ROLES, normalizeRole, isAdminRole, isHtxRole, canManageHtxJournals, getHtxOwnerId } = require('../utils/roles');
 
 /**
  * Middleware to track journal changes
- * Saves history before updating journal
+ * Records history only after the update succeeds.
  */
 const trackJournalChanges = async (req, res, next) => {
   try {
@@ -80,16 +80,16 @@ const trackJournalChanges = async (req, res, next) => {
         }
       });
 
-      await history.save();
-
-      // Update journal edit metadata
-      await FarmJournal.findByIdAndUpdate(journalId, {
-        $inc: { editCount: 1 },
-        lastEditedAt: new Date(),
-        lastEditedBy: userId
-      });
-
-      console.log(`📝 Saved history for journal ${journalId}: ${changes.length} changes`);
+      const originalJson = res.json;
+      res.json = function(data) {
+        res.json = originalJson;
+        if (res.statusCode < 400 && data?.success !== false) {
+          history.save().then(() => FarmJournal.findByIdAndUpdate(journalId, {
+            $inc: { editCount: 1 }, lastEditedAt: new Date(), lastEditedBy: userId
+          })).catch(error => console.error('Error saving journal history:', error));
+        }
+        return originalJson.call(this, data);
+      };
     }
 
     next();
@@ -114,7 +114,7 @@ const trackJournalCreation = async (req, res, next) => {
       res.json = originalSend;
 
       // If journal was created successfully
-      if (data.success && data.data && data.data._id) {
+      if (data.success && !data.alreadyImported && data.data && data.data._id) {
         const journalId = data.data._id;
         const userId = req.user.id;
 
@@ -163,6 +163,27 @@ const checkEditPermission = async (req, res, next) => {
         success: false,
         message: 'Không tìm thấy nhật ký'
       });
+    }
+
+    const isOwner = String(journal.userId) === String(userId);
+    if (!isAdminRole(userRole) && !isOwner) {
+      if (!isHtxRole(userRole)) return res.status(403).json({ success: false, message: 'Không có quyền sửa nhật ký này.' });
+      const ownerId = getHtxOwnerId(req.user);
+      const ownerHtx = ownerId?._id || ownerId;
+      if (journal.htxJournalId) {
+        const HtxJournal = require('../models/HtxJournal');
+        const htxJournal = await HtxJournal.findById(journal.htxJournalId).select('htxId');
+        if (!htxJournal || String(htxJournal.htxId) !== String(ownerHtx)) return res.status(403).json({ success: false, message: 'Không có quyền sửa nhật ký này.' });
+      } else {
+        const User = require('../models/User');
+        const owner = await User.findById(journal.userId).select('htxId');
+        if (!owner?.htxId || String(owner.htxId) !== String(ownerHtx)) return res.status(403).json({ success: false, message: 'Không có quyền sửa nhật ký này.' });
+      }
+    }
+    if (req.body.status && req.body.status !== journal.status && !isAdminRole(userRole)) {
+      const submitting = isOwner && journal.status === 'Draft' && req.body.status === 'Submitted';
+      const reviewing = !isOwner && canManageHtxJournals(userRole) && journal.status === 'Submitted' && ['Verified', 'Draft'].includes(req.body.status);
+      if (!submitting && !reviewing) return res.status(403).json({ success: false, message: 'Bạn không có quyền chuyển trạng thái nhật ký này.' });
     }
 
     if (hasEntryChange && journal.status !== 'Draft' && !isAdminRole(userRole)) {
